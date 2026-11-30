@@ -1,0 +1,11 @@
+﻿scenario,weight_source,method,successful_seeds,accuracy_mean_pct,accuracy_sd_pp,ci95_low_pct,ci95_high_pct,macro_f1_mean,low_group_recall_mean_pct,test_loss_mean,training_seconds_mean,run_type
+mnar_mild,none,ppi_svrg,1,94.76,,,,0.9470803005950812,94.9765688970728,0.19979436721801758,103.46891910023987,MNIST_extension_fixed_final_epoch
+mnar_mild,none,supervised,1,89.39,,,,0.8925418923229262,84.49419774948849,0.5031595245361328,9.855384100112133,MNIST_extension_fixed_final_epoch
+mnar_mild,oracle,ipw,1,90.1,,,,0.899982314799705,86.3340381230008,0.5393258338928223,9.890617699827999,MNIST_extension_fixed_final_epoch
+mnar_mild,oracle,ipw_ppi,1,94.75,,,,0.9470380161821158,94.93867881831332,0.2105153491973877,109.80105509981513,MNIST_extension_fixed_final_epoch
+mnar_mild,oracle_shrunk,ipw,1,89.93,,,,0.8983627911224531,85.6525348836484,0.5377989845275879,14.946606200071983,MNIST_extension_fixed_final_epoch
+mnar_mild,oracle_shrunk,ipw_ppi,1,94.88,,,,0.9483328656423986,95.52963862818939,0.19538579502105713,124.71325129969046,MNIST_extension_fixed_final_epoch
+mnar_mild,reference,ipw,1,90.1,,,,0.8999989176980815,86.31955048263607,0.5400330558776856,10.534074699506164,MNIST_extension_fixed_final_epoch
+mnar_mild,reference,ipw_ppi,1,94.74,,,,0.9469207097997593,94.98522928602287,0.2173029037475586,139.2325365995057,MNIST_extension_fixed_final_epoch
+mnar_mild,reference_shrunk,ipw,1,89.85,,,,0.8975568825306113,85.37571866652722,0.5441170486450195,15.773462299956009,MNIST_extension_fixed_final_epoch
+mnar_mild,reference_shrunk,ipw_ppi,1,94.96,,,,0.9490414259229418,95.98552315502452,0.19217125301361085,108.7727696003858,MNIST_extension_fixed_final_epoch

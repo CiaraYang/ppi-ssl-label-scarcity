@@ -1,0 +1,3 @@
+﻿Training weights,Masks,Centering error (L2),PPI variance trace,Snapshot variance trace
+unweighted,5,5.58922020625,2.16159125462,1.38299736222
+ipw,5,2.18364977373,6.23157388377,5.96928132362

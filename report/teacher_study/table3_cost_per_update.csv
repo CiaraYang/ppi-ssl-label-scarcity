@@ -1,0 +1,6 @@
+Method,Sample gradients per update,vs PPI,CPU ms per update
+Supervised,256,0.50×,13.3
+Soft distillation,512,1.00×,22.2
+PPI,512,1.00×,22.4
+"PPI-SVRG (original: m=256, k=1500, refresh 11)",650,1.27×,29.0
+"PPI-SVRG (light: m=160, k=1050, refresh 11)",513,1.00×,26.6

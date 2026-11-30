@@ -1,0 +1,4 @@
+﻿optimizer,method,comparator,paired_seeds,accuracy_gain_mean_pp,sd_pp,ci95_low_pp,ci95_high_pp,positive_gain_seeds,gradient_examples_change_pct
+adam,svrg,baseline,1,0.10999999999999943,,,,1,205.93039772727272
+adam,svrg_2epoch,svrg,1,0.01999999999999602,,,,1,-17.31282646546721
+adam,ppi_svrg,svrg,1,2.5700000000000074,,,,1,313.60417875798026

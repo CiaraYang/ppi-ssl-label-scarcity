@@ -1,0 +1,5 @@
+﻿Horizon,Comparison,PPI-SVRG variant,Baseline,Masks,SVRG updates,Baseline updates,SVRG gradients,Baseline gradients,Gradient cap,SVRG accuracy (%),Baseline accuracy (%),Delta accuracy (pp),CI low (pp),CI high (pp),Win masks,Joint Holm p,SVRG time (s),Baseline time (s)
+400,Same gradient cap,PPI-SVRG (original),PPI-only,20,400,508,260300,260096,260300,94.448,94.3205,0.1275,-0.00590571136713,0.260905711367,12,1,29.015590543,28.4210786001
+400,Same gradient cap,PPI-SVRG (original),Soft distillation,20,400,508,260300,260096,260300,94.448,94.5745,-0.1265,-0.27315541033,0.0201554103301,7,1,29.015590543,29.124034258
+400,Same gradient cap,PPI-SVRG (lightweight),PPI-only,20,400,400,205250,204800,205250,94.056,93.784,0.272,0.144030610666,0.399969389334,18,0.004131723448,24.007742992,22.1650663332
+400,Same gradient cap,PPI-SVRG (lightweight),Soft distillation,20,400,400,205250,204800,205250,94.056,93.7125,0.3435,0.200651461389,0.486348538611,18,0.004131723448,24.007742992,22.9748558645

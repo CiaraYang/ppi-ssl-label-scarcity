@@ -1,0 +1,55 @@
+{
+  "version": "mnist-gradient-diagnostic-1",
+  "quick": false,
+  "scenarios": [
+    "mcar",
+    "mnar_severe"
+  ],
+  "mask_seeds": [
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116,
+    117,
+    118,
+    119
+  ],
+  "teachers": [
+    "external_30000",
+    "external_3000",
+    "external_1000",
+    "external_300",
+    "external_3000_mnar",
+    "crossfit_k5"
+  ],
+  "states": [
+    100,
+    400
+  ],
+  "draws": 64,
+  "batch": 256,
+  "estimators": [
+    "supervised",
+    "teacher_only",
+    "ppi_1",
+    "ppi_beta",
+    "ipw_supervised",
+    "ipw_ppi_beta"
+  ],
+  "imputation_temperature": 1.0,
+  "python": "3.13.5",
+  "torch": "2.14.1"
+}

@@ -1,0 +1,10 @@
+{
+  "teacher": "external_300",
+  "training_labels": 300,
+  "labels_0_4": 171,
+  "source": "2C2D, 600 Adam updates on an A subset",
+  "training_seconds": 49.64017724990845,
+  "teacher_test_accuracy_pct": 91.46,
+  "teacher_test_low_group_recall_pct": 92.82544051643413,
+  "teacher_test_high_group_recall_pct": 89.87869670381336
+}

@@ -1,0 +1,2 @@
+﻿Comparison,Setting,Paired seeds,Soft distillation accuracy (%),PPI-only accuracy (%),Delta accuracy (pp),CI low (pp),CI high (pp),Soft distillation loss,PPI-only loss,Gradients per method
+PPI-only minus soft distillation,"MCAR, original 30K B pool",3,95.01,94.98,-0.03,-0.192895803317,0.132895803317,0.194463579241,0.179432901827,281600

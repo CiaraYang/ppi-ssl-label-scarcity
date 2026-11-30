@@ -1,0 +1,5 @@
+﻿Optimizer,Method,Seeds,Our accuracy (%),Paper accuracy (%),Difference (pp),Time (s)
+Adam,Supervised,1,91.97,92.7,-0.73,9.6760350999
+Adam,PPI-SVRG,1,95.25,95.64,-0.39,116.8737362
+Momentum,Supervised,1,91.2,92.12,-0.92,8.82813800068
+Momentum,PPI-SVRG,1,93.22,94.81,-1.59,102.2036604

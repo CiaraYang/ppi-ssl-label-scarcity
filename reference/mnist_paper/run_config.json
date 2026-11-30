@@ -1,0 +1,60 @@
+{
+  "code_version": "mnist-ppi-svrg-1.1",
+  "dataset_sha256": "c2701db539e88b19ccb28bf689d499e9886f0ff3c966840a1cadac493c4d1de5",
+  "smoke": false,
+  "teacher_n": 30000,
+  "main_n": 30000,
+  "label_n": 3000,
+  "epochs": 50,
+  "teacher_epochs": 20,
+  "adam_lr": 0.0003,
+  "momentum_lr": 0.01,
+  "teacher_lr": 0.001,
+  "batch_size": 256,
+  "keep_last_batch": false,
+  "anchor_batch_size": 256,
+  "eval_batch_size": 512,
+  "split_seed": 2026,
+  "labeling_seed": 0,
+  "teacher_seed": 31415,
+  "ppi_config": {
+    "adam": {
+      "temperature": 1.5,
+      "alpha": 0.6,
+      "u_max": 0.7,
+      "ramp_u": 0.1
+    },
+    "momentum": {
+      "temperature": 1.2,
+      "alpha": 0.92,
+      "u_max": 0.95,
+      "ramp_u": 0.02
+    }
+  },
+  "student_adam_betas": [
+    0.9,
+    0.98
+  ],
+  "student_momentum": 0.92,
+  "teacher_optimizer": "Adam(0.9,0.999)",
+  "adam_epsilon": 1e-08,
+  "init": "PyTorch truncated normal at +/-2 SD; teacher SD .05 / bias .05; student SD .03 / bias 0",
+  "preprocess": "byte / 255; no augmentation",
+  "progress": "zero-based optimizer step / total steps",
+  "checkpoint_selection": "fixed final epoch; test metrics do not select checkpoints",
+  "missing_paper_details": [
+    "learning rates",
+    "teacher optimizer and epochs",
+    "random seed values",
+    "precise sample split construction",
+    "validation split construction",
+    "epsilon",
+    "framework and RNG implementation"
+  ],
+  "python": "3.11.7",
+  "torch": "2.15.0+cpu",
+  "numpy": "2.4.6",
+  "device": "cpu",
+  "threads": 4,
+  "fingerprint": "7b35b12093e7902458e4bf00f4b1276bfcda77ecacc59922fa9e23f4b64d4a06"
+}

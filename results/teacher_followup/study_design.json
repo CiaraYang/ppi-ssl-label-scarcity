@@ -1,0 +1,112 @@
+{
+  "version": "mnist-teacher-followup-2",
+  "lambda_data": "validation labels",
+  "quick": false,
+  "scenarios": [
+    "mcar",
+    "mnar_severe"
+  ],
+  "mask_seeds": [
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116,
+    117,
+    118,
+    119
+  ],
+  "teachers": [
+    "external_30000",
+    "external_3000",
+    "external_1000",
+    "external_300",
+    "external_3000_mnar",
+    "crossfit_k5"
+  ],
+  "steps": [
+    200,
+    350,
+    500
+  ],
+  "arms": {
+    "supervised": [
+      "ipw",
+      false,
+      false
+    ],
+    "soft_distill": [
+      "soft_distill",
+      false,
+      false
+    ],
+    "ppi_only": [
+      "ipw_ppi",
+      false,
+      false
+    ],
+    "ppi_tuned": [
+      "ipw_ppi",
+      false,
+      true
+    ],
+    "ipw_supervised": [
+      "ipw",
+      true,
+      false
+    ],
+    "ipw_soft_distill": [
+      "soft_distill",
+      true,
+      false
+    ],
+    "ipw_ppi": [
+      "ipw_ppi",
+      true,
+      false
+    ],
+    "ipw_ppi_tuned": [
+      "ipw_ppi",
+      true,
+      true
+    ]
+  },
+  "lambda_every": 25,
+  "ipw_source": "oracle",
+  "teacher_training": {
+    "steps": 600,
+    "batch_size": 128,
+    "lr": 0.001,
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "seed": 31415
+  },
+  "folds": 5,
+  "protocol": {
+    "batch_size": 256,
+    "gradient_budget": 281600,
+    "equal_updates": 400,
+    "ramp_updates": 550,
+    "anchor_size": 1500,
+    "refresh_interval": 11,
+    "diagnostic_step": 335,
+    "diagnostic_age": 5,
+    "diagnostic_draws": 16
+  },
+  "python": "3.13.5",
+  "torch": "2.14.1"
+}
