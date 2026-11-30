@@ -47,7 +47,8 @@ CS 680 project. Can a teacher's predictions make a student network train better 
 **4. The SVRG snapshot gives no useful gain at equal compute (question b).**
 - The original snapshot costs 1.27× PPI per update. The light snapshot costs the same in sample gradients but takes about 19% more wall-clock time.
 - At equal compute, one-sided non-superiority tests rule out a gain of 0.5 points or more for most teachers under MCAR.
-- An oracle that averages the pool term over 4,096 fresh images at the current parameters would be an upper bound on any snapshot scheme. Its code is included (`--study svrg_oracle`); its results are not yet in this repository.
+- **Upper bound.** An oracle averages the pool term over 4,096 fresh images at the current parameters. That gives 16× less pool-term variance and no staleness, which no snapshot scheme can beat. The oracle still does not help. With realistic teachers it is 0.14–0.65 points *worse* than PPI. Only with the near-perfect 30k-label teacher does it gain, and then by +0.28 (MCAR) and +0.42 (MNAR), below the 0.5-point threshold. The pool-term noise is not the bottleneck, so no variance-reduction scheme on that term can give a useful gain here.
+- The one large snapshot "win" (MNAR, 300-label teacher, +1.23 at equal compute) is therefore not variance reduction: the oracle loses 0.41 there. It comes from the equal-compute PPI checkpoint training longer while PPI degrades with more updates in that cell.
 
 ![Snapshot vs PPI](report/teacher_study/fig5_snapshot.png)
 
@@ -64,7 +65,7 @@ All tables, including Holm-adjusted paired comparisons, cost per update and grad
 | `ppi_svrg/run_mnist_gradient_diagnostic.py` | Gradient bias and noise against the full-label gradient |
 | `ppi_svrg/run_mnist_svrg_oracle.py` | Large-pool oracle, the upper bound for any snapshot scheme |
 | `ppi_svrg/report_teacher_study.py` | Builds `report/teacher_study/` from `results/` |
-| `results/` | Per-mask scores and summaries of the teacher, follow-up and gradient studies |
+| `results/` | Per-mask scores and summaries of the four studies above |
 | `report/teacher_study/` | Figures and tables for the teacher-quality studies |
 | `report/index.html`, `report/figures/`, `report/tables/` | Report for the earlier archived studies, built from `archive/` |
 | `archive/` | Per-mask results of the earlier studies (paper reproduction, step sweep, IPW, ablations) |

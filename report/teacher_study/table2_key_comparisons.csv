@@ -7,4 +7,4 @@ Part,Question,MCAR: Δ range (pp),MCAR: better / worse / n.s.,MCAR: gain < 0.5 p
 (b),Does the snapshot help at equal updates? (PPI-SVRG − PPI),-0.61 to +0.14,0 / 1 / 5,6 / 6,+0.24,-0.81 to +0.55,1 / 0 / 5,4 / 6,+1.04
 (b),Does the snapshot help at equal compute? (PPI-SVRG − PPI),-0.16 to +0.25,0 / 0 / 6,5 / 6,+0.44,-0.35 to +1.23,1 / 0 / 5,2 / 6,+1.81
 (b),Does the light snapshot help at equal compute? (light PPI-SVRG − PPI),-0.39 to -0.11,0 / 1 / 5,6 / 6,+0.17,-0.44 to +0.20,0 / 0 / 6,5 / 6,+0.88
-(b),"Would a nearly noise-free pool term help? (oracle − PPI, equal updates)",—,—,—,—,—,—,—,—
+(b),"Would a nearly noise-free pool term help? (oracle − PPI, equal updates)",-0.65 to +0.28,1 / 3 / 2,6 / 6,+0.37,-0.45 to +0.42,1 / 1 / 4,5 / 6,+0.54
