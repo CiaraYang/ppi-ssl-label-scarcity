@@ -22,7 +22,7 @@ from ppi_svrg.mnar_core import (
     weighted_auxiliary_loss, weighted_supervised_loss,
 )
 from ppi_svrg.models import StudentMLP
-from ppi_svrg.ppi_core import PPI_CONFIG, anchor_gradient, auxiliary_loss, make_optimizer, ramp_strength
+from ppi_svrg.ppi_core import PPI_CONFIG, anchor_gradient, auxiliary_loss, capped_auxiliary_loss, make_optimizer, ramp_strength
 from ppi_svrg.run_mnist_missingness import (
     METRICS, SCENARIOS, Protocol, budget_schedule, interval_row, probe_variance,
 )
@@ -195,7 +195,8 @@ def diagnose(model, snapshot, data, ipw, protocol, reference, seed, device, stre
 
 def fit(mode, data, weights, validation, test, protocol, reference, seed, device, caps, inspect,
         *, fixed_checkpoints=None, snapshot_batch_size=None, class_reweighting=None,
-        include_class_recall=False, soft_cap=None, apply_cap=False, beta_rule=None, pool_batch_size=None):
+        include_class_recall=False, soft_cap=None, apply_cap=False, beta_rule=None, pool_batch_size=None,
+        labelled_kl_cap=None, gradient_control=None):
     images, teacher, positions, labels = data
     budget_mode = "ipw_ppi" if mode == "soft_distill" else mode
     if snapshot_batch_size is not None and (mode != "ipw_ppi_svrg" or fixed_checkpoints is None
@@ -265,7 +266,7 @@ def fit(mode, data, weights, validation, test, protocol, reference, seed, device
                                          reference["anchor_batch_size"], device)
             direction, loss_value = combined_direction(
                 model, snapshot, x, y_batch, teacher[keys].to(device), w_batch, anchor, temperature, beta,
-                snapshot_batch_size=snapshot_batch_size,
+                snapshot_batch_size=snapshot_batch_size, labelled_kl_cap=labelled_kl_cap,
             )
             for parameter, gradient in zip(model.parameters(), direction):
                 parameter.grad = gradient
@@ -279,8 +280,13 @@ def fit(mode, data, weights, validation, test, protocol, reference, seed, device
                 pool_teacher = teacher[pool].to(device)
                 labeled_teacher = teacher[keys].to(device) if mode == "ipw_ppi" else None
                 if soft_cap is None:
-                    labeled_aux = (weighted_auxiliary_loss(logits, labeled_teacher, temperature, w_batch)
-                                   if mode == "ipw_ppi" else 0.0)
+                    if mode == "ipw_ppi" and labelled_kl_cap is not None:
+                        if not bool((w_batch == 1).all()):
+                            raise ValueError("The labelled KL cap is implemented for unit weights only.")
+                        labeled_aux = capped_auxiliary_loss(logits, labeled_teacher, temperature, labelled_kl_cap)
+                    else:
+                        labeled_aux = (weighted_auxiliary_loss(logits, labeled_teacher, temperature, w_batch)
+                                       if mode == "ipw_ppi" else 0.0)
                     pool_aux = auxiliary_loss(model(to_x(images, pool, device)), pool_teacher, temperature)
                 else:
                     labeled_aux, labeled_count = soft_auxiliary_with_cap(
@@ -298,6 +304,8 @@ def fit(mode, data, weights, validation, test, protocol, reference, seed, device
             loss_value = float(loss.detach())
         if not np.isfinite(loss_value):
             raise FloatingPointError(f"Non-finite training loss in {mode}, seed {seed}, update {step}.")
+        if gradient_control is not None:
+            gradient_control(model, batch, step, beta)
         optimizer.step()
         probe_snapshot_step = inspect and step == protocol.diagnostic_step - protocol.diagnostic_age
         probe_step = inspect and step == protocol.diagnostic_step

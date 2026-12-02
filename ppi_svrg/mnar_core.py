@@ -10,7 +10,7 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
-from ppi_svrg.ppi_core import auxiliary_loss
+from ppi_svrg.ppi_core import auxiliary_loss, capped_auxiliary_loss
 
 SCENARIOS = ("mcar", "mnar_mild", "mnar_severe", "mar_confidence")
 METHODS = ("supervised", "ppi_svrg", "ipw", "ipw_ppi", "ipw_ppi_tuned")
@@ -150,12 +150,17 @@ def weighted_auxiliary_loss(logits, teacher, temperature, weights):
 
 
 def combined_direction(student, snapshot, x, visible_y, teacher, weights, anchor, temperature, beta,
-                       *, snapshot_batch_size=None):
+                       *, snapshot_batch_size=None, labelled_kl_cap=None):
     sup = weighted_supervised_loss(student(x), visible_y, weights)
     gs = torch.autograd.grad(sup, tuple(student.parameters()))
     # The minibatch is shuffled, so its prefix is a subsample of the same labeled batch.
     selected = slice(snapshot_batch_size)
-    aux = weighted_auxiliary_loss(snapshot(x[selected]), teacher[selected], temperature, weights[selected])
+    if labelled_kl_cap is None:
+        aux = weighted_auxiliary_loss(snapshot(x[selected]), teacher[selected], temperature, weights[selected])
+    else:
+        if not bool((weights == 1).all()):
+            raise ValueError("The labelled KL cap is implemented for unit weights only.")
+        aux = capped_auxiliary_loss(snapshot(x[selected]), teacher[selected], temperature, labelled_kl_cap)
     hs = torch.autograd.grad(aux, tuple(snapshot.parameters()))
     direction = [g.detach() - beta * (h.detach() - a) for g, h, a in zip(gs, hs, anchor)]
     return direction, float(sup.detach())

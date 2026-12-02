@@ -122,6 +122,79 @@ def run(args):
         run_appendix(args)
     if args.study in ("paper", "all"):
         run_paper(args)
+    if args.study in ("crossfit", "all"):
+        from ppi_svrg import run_mnist_crossfit
+
+        run_mnist_crossfit.run(args)
+        completed(args.out / "crossfit_study", args.quick)
+    if args.study in ("crossfit_svrg", "all"):
+        from ppi_svrg import run_mnist_crossfit_svrg
+
+        run_mnist_crossfit_svrg.run(args)
+        completed(args.out / "crossfit_svrg", args.quick)
+    if args.study in ("crossfit_svrg_mcar", "all"):
+        from ppi_svrg import run_mnist_crossfit_svrg
+
+        run_mnist_crossfit_svrg.run(args, "mcar")
+        completed(args.out / "crossfit_svrg_mcar", args.quick)
+    for scenario in ("mnar_severe", "mcar"):
+        if args.study in (f"crossfit_alpha_{scenario}", "all"):
+            from ppi_svrg import run_mnist_crossfit_alpha
+
+            run_mnist_crossfit_alpha.run(args, scenario)
+            completed(args.out / f"crossfit_alpha_{scenario}", args.quick)
+    if args.study in ("rectifier_diagnostic", "all"):
+        from ppi_svrg import run_mnist_rectifier_diagnostic
+
+        run_mnist_rectifier_diagnostic.run(args)
+        completed(args.out / "rectifier_diagnostic", args.quick)
+    if args.study in ("rectifier_schedule", "all"):
+        from ppi_svrg import run_mnist_rectifier_schedule
+
+        run_mnist_rectifier_schedule.run(args)
+        completed(args.out / "rectifier_schedule", args.quick)
+    if args.study in ("bounded_ppi", "all"):
+        from ppi_svrg import run_mnist_bounded_ppi
+
+        run_mnist_bounded_ppi.run(args)
+        completed(args.out / "bounded_ppi", args.quick)
+    if args.study in ("snapshot_followup", "all"):
+        from ppi_svrg import run_mnist_snapshot_followup
+
+        run_mnist_snapshot_followup.run(args)
+        completed(args.out / "snapshot_followup", args.quick)
+    if args.study in ("missing_split_dev", "missing_split"):
+        from ppi_svrg import run_mnist_missing_split
+
+        masks = "dev" if args.study == "missing_split_dev" else "study"
+        run_mnist_missing_split.run(args, masks)
+        completed(args.out / ("missing_split_dev" if masks == "dev" else "missing_split"), args.quick)
+    if args.study in ("convex_ppi_coverage", "all"):
+        from ppi_svrg import run_convex_ppi_coverage
+
+        run_convex_ppi_coverage.run(args)
+        completed(args.out / "convex_ppi_coverage_v2", args.quick)
+    if args.study in ("convex_ppi_svrg", "all"):
+        from ppi_svrg import run_convex_ppi_svrg
+
+        run_convex_ppi_svrg.run(args)
+        completed(args.out / ("convex_ppi_svrg" if args.ppi_lambda == 1 else f"convex_ppi_svrg_lam{args.ppi_lambda:g}"), args.quick)
+    if args.study in ("snapshot_variance", "all"):
+        from ppi_svrg import run_mnist_snapshot_variance
+
+        run_mnist_snapshot_variance.run(args)
+        completed(args.out / "snapshot_variance", args.quick)
+    if args.study in ("labelled_svrg", "all"):
+        from ppi_svrg import run_mnist_labelled_svrg
+
+        run_mnist_labelled_svrg.run(args)
+        completed(args.out / ("labelled_svrg_v2" if args.lr_mult == 1 else f"labelled_svrg_lr{args.lr_mult:g}"), args.quick)
+    for scenario in ("mnar_severe", "mcar"):
+        if args.study in (f"bounded_svrg_{scenario}", "bounded_svrg", "all"):
+            from ppi_svrg import run_mnist_bounded_svrg
+
+            run_mnist_bounded_svrg.run(args, scenario)
+            completed(args.out / (f"bounded_svrg_{scenario}" if args.lr_mult == 1 else f"bounded_svrg_lr{args.lr_mult:g}_{scenario}"), args.quick)
     if args.study in ("teacher", "all"):
         from ppi_svrg import run_mnist_teacher_quality
 
@@ -151,13 +224,17 @@ def main():
     report.add_argument("--runs", type=Path, help="Use completed full reruns where available instead of archived results.")
     report.add_argument("--out", type=Path, help="Default: the bundled report directory.")
     train = actions.add_parser("run", help="Reproduce a study with the bundled MNIST and frozen teacher.")
-    train.add_argument("--study", choices=("main", "appendix", "paper", "teacher", "teacher_followup", "gradient", "svrg_oracle", "all"), default="main")
+    train.add_argument("--study", choices=("main", "appendix", "paper", "crossfit", "crossfit_svrg", "crossfit_svrg_mcar", "crossfit_alpha_mnar_severe", "crossfit_alpha_mcar", "rectifier_diagnostic", "rectifier_schedule", "bounded_ppi", "bounded_svrg", "bounded_svrg_mnar_severe", "bounded_svrg_mcar", "labelled_svrg", "snapshot_variance", "snapshot_followup", "convex_ppi_svrg", "convex_ppi_coverage", "missing_split_dev", "missing_split", "teacher", "teacher_followup", "gradient", "svrg_oracle", "all"), default="main")
     train.add_argument("--device", choices=("cpu", "cuda"), default="cpu", help="Main snapshot studies use CPU.")
+    train.add_argument("--ppi-lambda", type=float, default=1.0,
+                       help="PPI lambda for the convex_ppi_svrg study (0 < lambda <= 1).")
+    train.add_argument("--lr-mult", type=float, default=1.0,
+                       help="Adam learning-rate multiplier for the bounded_svrg and labelled_svrg studies.")
     train.add_argument("--jobs", type=int, default=2, help="Parallel masks for the snapshot and sensitivity studies.")
     train.add_argument("--threads", type=int, default=1, help="PyTorch threads per worker.")
     train.add_argument("--out", type=Path, help="Default: runs/ (runs_quick/ for a smoke run).")
     train.add_argument("--teacher-masks", type=int, default=20,
-                       help="Evaluation masks per scenario for --study teacher / teacher_followup (1-20).")
+                       help="Evaluation masks per scenario for the crossfit and teacher studies (1-20).")
     mode = train.add_mutually_exclusive_group()
     mode.add_argument("--check", dest="check_only", action="store_true", help="Check the data, split and budget only.")
     mode.add_argument("--quick", action="store_true", help="Smoke run for the main or paper study.")
@@ -171,7 +248,7 @@ def main():
                 parser.error("--quick is available for the main, paper and teacher studies.")
             if not 1 <= args.teacher_masks <= 20:
                 parser.error("--teacher-masks must be between 1 and 20.")
-            if args.device == "cuda" and args.study in ("main", "teacher", "teacher_followup", "gradient", "svrg_oracle", "all"):
+            if args.device == "cuda" and args.study in ("main", "crossfit", "crossfit_svrg", "crossfit_svrg_mcar", "crossfit_alpha_mnar_severe", "crossfit_alpha_mcar", "rectifier_diagnostic", "rectifier_schedule", "bounded_ppi", "bounded_svrg", "bounded_svrg_mnar_severe", "bounded_svrg_mcar", "labelled_svrg", "snapshot_variance", "snapshot_followup", "convex_ppi_svrg", "convex_ppi_coverage", "missing_split_dev", "missing_split", "teacher", "teacher_followup", "gradient", "svrg_oracle", "all"):
                 parser.error("The archived snapshot protocol uses --device cpu.")
             run(args)
         else:

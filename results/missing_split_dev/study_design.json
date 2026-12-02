@@ -1,0 +1,36 @@
+{
+  "version": "mnist-missing-split-1",
+  "label_budget": 3000,
+  "val_fraction": 0.2,
+  "pool": "all 60,000 MNIST training images",
+  "lr_multiplier": 8.0,
+  "batch": 256,
+  "kl_cap": 1.0,
+  "steps": [
+    200,
+    350,
+    500
+  ],
+  "arms": [
+    "soft_distill",
+    "distill_strat",
+    "ppi",
+    "ppi_w",
+    "ppi_w05",
+    "ppi_strat"
+  ],
+  "scenarios": [
+    "mnar_severe",
+    "mcar"
+  ],
+  "mask_seeds": [
+    200,
+    201,
+    202,
+    203
+  ],
+  "crossfit": "pool-oof-v2",
+  "teacher_steps": 600,
+  "python": "3.13.5",
+  "torch": "2.14.1"
+}

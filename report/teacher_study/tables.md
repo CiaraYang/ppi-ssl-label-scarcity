@@ -6,25 +6,25 @@ MNIST, student MLP, ~2,400 visible student labels, 20 label masks, accuracy at u
 
 **MCAR (labels missing at random)**
 
-| Teacher                           |   Teacher acc. |   Supervised | Soft distillation   |   PPI | PPI-SVRG   |   PPI++ (tuned β) |
-|:----------------------------------|---------------:|-------------:|:--------------------|------:|:-----------|------------------:|
-| External, 300 labels              |           91.5 |        91.52 | **92.18**           | 91.07 | 90.91      |             91.58 |
-| External, 1k labels               |           95   |        91.52 | **93.44**           | 92.26 | 91.94      |             92.48 |
-| External, 3k labels               |           97.6 |        91.52 | **94.46**           | 93.65 | 93.57      |             93.66 |
-| External, 30k labels              |           99.2 |        91.52 | **94.65**           | 94.51 | **94.65**  |             94.47 |
-| Cross-fit on student's own labels |           96.7 |        91.52 | **94.08**           | 92.96 | 92.74      |             92.98 |
-| External, 3k MNAR-biased          |           91.7 |        91.52 | **92.39**           | 91.08 | 90.48      |             91.84 |
+| Teacher                                         |   Teacher acc. |   Supervised | Soft distillation   |   PPI | PPI-SVRG   |   PPI++ (tuned β) |
+|:------------------------------------------------|---------------:|-------------:|:--------------------|------:|:-----------|------------------:|
+| External, 300 labels                            |           91.5 |        91.52 | **92.18**           | 91.07 | 90.91      |             91.58 |
+| External, 1k labels                             |           95   |        91.52 | **93.44**           | 92.26 | 91.94      |             92.48 |
+| External, 3k labels                             |           97.6 |        91.52 | **94.46**           | 93.65 | 93.57      |             93.66 |
+| External, 30k labels                            |           99.2 |        91.52 | **94.65**           | 94.51 | **94.65**  |             94.47 |
+| Cross-fit on student's own labels (legacy rule) |           96.7 |        91.52 | **94.08**           | 92.96 | 92.74      |             92.98 |
+| External, 3k MNAR-biased                        |           91.7 |        91.52 | **92.39**           | 91.08 | 90.48      |             91.84 |
 
 **Severe MNAR (digits 0–4 rarely labelled)**
 
-| Teacher                           |   Teacher acc. |   Supervised | Soft distillation   |   PPI | PPI-SVRG   |   PPI++ (tuned β) |   IPW PPI++ |
-|:----------------------------------|---------------:|-------------:|:--------------------|------:|:-----------|------------------:|------------:|
-| External, 300 labels              |           91.5 |        77.77 | **92.01**           | 87.78 | 88.25      |             88.69 |       87.35 |
-| External, 1k labels               |           95   |        77.77 | **93.23**           | 91.44 | 91.11      |             91.48 |       88.41 |
-| External, 3k labels               |           97.6 |        77.77 | **94.39**           | 93.25 | 93.24      |             93.2  |       91.02 |
-| External, 30k labels              |           99.2 |        77.77 | 94.57               | 94.32 | **94.87**  |             94.27 |       93.24 |
-| Cross-fit on student's own labels |           89.6 |        77.77 | **88.81**           | 88.41 | 87.61      |             88.36 |       82.65 |
-| External, 3k MNAR-biased          |           91.7 |        77.77 | **90.31**           | 90.14 | 89.89      |             89.94 |       82.51 |
+| Teacher                                         |   Teacher acc. |   Supervised | Soft distillation   |   PPI | PPI-SVRG   |   PPI++ (tuned β) |   IPW PPI++ |
+|:------------------------------------------------|---------------:|-------------:|:--------------------|------:|:-----------|------------------:|------------:|
+| External, 300 labels                            |           91.5 |        77.77 | **92.01**           | 87.78 | 88.25      |             88.69 |       87.35 |
+| External, 1k labels                             |           95   |        77.77 | **93.23**           | 91.44 | 91.11      |             91.48 |       88.41 |
+| External, 3k labels                             |           97.6 |        77.77 | **94.39**           | 93.25 | 93.24      |             93.2  |       91.02 |
+| External, 30k labels                            |           99.2 |        77.77 | 94.57               | 94.32 | **94.87**  |             94.27 |       93.24 |
+| Cross-fit on student's own labels (legacy rule) |           89.6 |        77.77 | **88.81**           | 88.41 | 87.61      |             88.36 |       82.65 |
+| External, 3k MNAR-biased                        |           91.7 |        77.77 | **90.31**           | 90.14 | 89.89      |             89.94 |       82.51 |
 
 ## Table 2. Key paired comparisons over the six teachers
 
@@ -69,29 +69,29 @@ Sample gradients = labelled batch + pool batch (+ snapshot anchor and stale grad
 
 g* = true-label cross-entropy gradient over all 24,000 pool images (all labels are known in the simulation). Each cell: relative bias / relative noise, mean of 20 masks; lower is better. Bias persists across steps, noise averages out over steps. State = supervised model after that many updates (same parameters for every teacher).
 
-| Setting   |   State | Teacher                           | Labels only (supervised)   | Teacher only   | PPI, λ = 1 (original)   | PPI, λ = 0.38 (as trained)   | IPW PPI, λ = 0.38   |
-|:----------|--------:|:----------------------------------|:---------------------------|:---------------|:------------------------|:-----------------------------|:--------------------|
-| MCAR      |     100 | External, 300 labels              | 0.40 / 0.99                | 0.67 / 1.04    | 0.35 / 1.51             | 0.35 / 1.01                  | —                   |
-| MCAR      |     100 | External, 1k labels               | 0.40 / 0.99                | 0.32 / 1.06    | 0.28 / 1.37             | 0.31 / 0.94                  | —                   |
-| MCAR      |     100 | External, 3k labels               | 0.40 / 0.99                | 0.16 / 1.13    | 0.16 / 1.27             | 0.27 / 0.85                  | —                   |
-| MCAR      |     100 | External, 30k labels              | 0.40 / 0.99                | 0.14 / 1.21    | 0.10 / 1.26             | 0.26 / 0.81                  | —                   |
-| MCAR      |     100 | Cross-fit on student's own labels | 0.40 / 0.99                | 0.16 / 1.08    | 0.22 / 1.28             | 0.28 / 0.89                  | —                   |
-| MCAR      |     100 | External, 3k MNAR-biased          | 0.40 / 0.99                | 2.33 / 1.29    | 0.43 / 1.72             | 0.34 / 1.02                  | —                   |
-| MCAR      |     400 | External, 300 labels              | 0.85 / 0.27                | 1.34 / 2.13    | 0.69 / 3.07             | 0.70 / 1.22                  | —                   |
-| MCAR      |     400 | External, 1k labels               | 0.85 / 0.27                | 0.65 / 1.93    | 0.58 / 2.59             | 0.66 / 1.04                  | —                   |
-| MCAR      |     400 | External, 3k labels               | 0.85 / 0.27                | 0.26 / 1.96    | 0.33 / 2.28             | 0.59 / 0.91                  | —                   |
-| MCAR      |     400 | External, 30k labels              | 0.85 / 0.27                | 0.20 / 2.11    | 0.15 / 2.23             | 0.56 / 0.87                  | —                   |
-| MCAR      |     400 | Cross-fit on student's own labels | 0.85 / 0.27                | 0.32 / 1.78    | 0.48 / 2.24             | 0.62 / 0.91                  | —                   |
-| MCAR      |     400 | External, 3k MNAR-biased          | 0.85 / 0.27                | 4.57 / 2.50    | 0.82 / 3.33             | 0.69 / 1.31                  | —                   |
-| MNAR      |     100 | External, 300 labels              | 0.99 / 0.10                | 0.07 / 0.21    | 0.16 / 0.24             | 0.67 / 0.12                  | 0.16 / 0.42         |
-| MNAR      |     100 | External, 1k labels               | 0.99 / 0.10                | 0.04 / 0.21    | 0.09 / 0.23             | 0.65 / 0.11                  | 0.15 / 0.41         |
-| MNAR      |     100 | External, 3k labels               | 0.99 / 0.10                | 0.01 / 0.21    | 0.04 / 0.22             | 0.63 / 0.11                  | 0.15 / 0.40         |
-| MNAR      |     100 | External, 30k labels              | 0.99 / 0.10                | 0.01 / 0.22    | 0.02 / 0.22             | 0.62 / 0.11                  | 0.14 / 0.39         |
-| MNAR      |     100 | Cross-fit on student's own labels | 0.99 / 0.10                | 0.26 / 0.19    | 0.25 / 0.20             | 0.70 / 0.11                  | 0.17 / 0.47         |
-| MNAR      |     100 | External, 3k MNAR-biased          | 0.99 / 0.10                | 0.23 / 0.20    | 0.22 / 0.21             | 0.69 / 0.11                  | 0.17 / 0.45         |
-| MNAR      |     400 | External, 300 labels              | 1.00 / 0.02                | 0.14 / 0.32    | 0.30 / 0.39             | 0.72 / 0.15                  | 0.57 / 0.23         |
-| MNAR      |     400 | External, 1k labels               | 1.00 / 0.02                | 0.07 / 0.30    | 0.18 / 0.35             | 0.68 / 0.13                  | 0.57 / 0.20         |
-| MNAR      |     400 | External, 3k labels               | 1.00 / 0.02                | 0.03 / 0.31    | 0.09 / 0.33             | 0.65 / 0.13                  | 0.56 / 0.17         |
-| MNAR      |     400 | External, 30k labels              | 1.00 / 0.02                | 0.02 / 0.32    | 0.04 / 0.33             | 0.63 / 0.12                  | 0.56 / 0.16         |
-| MNAR      |     400 | Cross-fit on student's own labels | 1.00 / 0.02                | 0.48 / 0.25    | 0.46 / 0.28             | 0.79 / 0.11                  | 0.59 / 0.30         |
-| MNAR      |     400 | External, 3k MNAR-biased          | 1.00 / 0.02                | 0.42 / 0.28    | 0.40 / 0.30             | 0.76 / 0.11                  | 0.59 / 0.27         |
+| Setting   |   State | Teacher                                         | Labels only (supervised)   | Teacher only   | PPI, λ = 1 (original)   | PPI, λ = 0.38 (as trained)   | IPW PPI, λ = 0.38   |
+|:----------|--------:|:------------------------------------------------|:---------------------------|:---------------|:------------------------|:-----------------------------|:--------------------|
+| MCAR      |     100 | External, 300 labels                            | 0.40 / 0.99                | 0.67 / 1.04    | 0.35 / 1.51             | 0.35 / 1.01                  | —                   |
+| MCAR      |     100 | External, 1k labels                             | 0.40 / 0.99                | 0.32 / 1.06    | 0.28 / 1.37             | 0.31 / 0.94                  | —                   |
+| MCAR      |     100 | External, 3k labels                             | 0.40 / 0.99                | 0.16 / 1.13    | 0.16 / 1.27             | 0.27 / 0.85                  | —                   |
+| MCAR      |     100 | External, 30k labels                            | 0.40 / 0.99                | 0.14 / 1.21    | 0.10 / 1.26             | 0.26 / 0.81                  | —                   |
+| MCAR      |     100 | Cross-fit on student's own labels (legacy rule) | 0.40 / 0.99                | 0.16 / 1.08    | 0.22 / 1.28             | 0.28 / 0.89                  | —                   |
+| MCAR      |     100 | External, 3k MNAR-biased                        | 0.40 / 0.99                | 2.33 / 1.29    | 0.43 / 1.72             | 0.34 / 1.02                  | —                   |
+| MCAR      |     400 | External, 300 labels                            | 0.85 / 0.27                | 1.34 / 2.13    | 0.69 / 3.07             | 0.70 / 1.22                  | —                   |
+| MCAR      |     400 | External, 1k labels                             | 0.85 / 0.27                | 0.65 / 1.93    | 0.58 / 2.59             | 0.66 / 1.04                  | —                   |
+| MCAR      |     400 | External, 3k labels                             | 0.85 / 0.27                | 0.26 / 1.96    | 0.33 / 2.28             | 0.59 / 0.91                  | —                   |
+| MCAR      |     400 | External, 30k labels                            | 0.85 / 0.27                | 0.20 / 2.11    | 0.15 / 2.23             | 0.56 / 0.87                  | —                   |
+| MCAR      |     400 | Cross-fit on student's own labels (legacy rule) | 0.85 / 0.27                | 0.32 / 1.78    | 0.48 / 2.24             | 0.62 / 0.91                  | —                   |
+| MCAR      |     400 | External, 3k MNAR-biased                        | 0.85 / 0.27                | 4.57 / 2.50    | 0.82 / 3.33             | 0.69 / 1.31                  | —                   |
+| MNAR      |     100 | External, 300 labels                            | 0.99 / 0.10                | 0.07 / 0.21    | 0.16 / 0.24             | 0.67 / 0.12                  | 0.16 / 0.42         |
+| MNAR      |     100 | External, 1k labels                             | 0.99 / 0.10                | 0.04 / 0.21    | 0.09 / 0.23             | 0.65 / 0.11                  | 0.15 / 0.41         |
+| MNAR      |     100 | External, 3k labels                             | 0.99 / 0.10                | 0.01 / 0.21    | 0.04 / 0.22             | 0.63 / 0.11                  | 0.15 / 0.40         |
+| MNAR      |     100 | External, 30k labels                            | 0.99 / 0.10                | 0.01 / 0.22    | 0.02 / 0.22             | 0.62 / 0.11                  | 0.14 / 0.39         |
+| MNAR      |     100 | Cross-fit on student's own labels (legacy rule) | 0.99 / 0.10                | 0.26 / 0.19    | 0.25 / 0.20             | 0.70 / 0.11                  | 0.17 / 0.47         |
+| MNAR      |     100 | External, 3k MNAR-biased                        | 0.99 / 0.10                | 0.23 / 0.20    | 0.22 / 0.21             | 0.69 / 0.11                  | 0.17 / 0.45         |
+| MNAR      |     400 | External, 300 labels                            | 1.00 / 0.02                | 0.14 / 0.32    | 0.30 / 0.39             | 0.72 / 0.15                  | 0.57 / 0.23         |
+| MNAR      |     400 | External, 1k labels                             | 1.00 / 0.02                | 0.07 / 0.30    | 0.18 / 0.35             | 0.68 / 0.13                  | 0.57 / 0.20         |
+| MNAR      |     400 | External, 3k labels                             | 1.00 / 0.02                | 0.03 / 0.31    | 0.09 / 0.33             | 0.65 / 0.13                  | 0.56 / 0.17         |
+| MNAR      |     400 | External, 30k labels                            | 1.00 / 0.02                | 0.02 / 0.32    | 0.04 / 0.33             | 0.63 / 0.12                  | 0.56 / 0.16         |
+| MNAR      |     400 | Cross-fit on student's own labels (legacy rule) | 1.00 / 0.02                | 0.48 / 0.25    | 0.46 / 0.28             | 0.79 / 0.11                  | 0.59 / 0.30         |
+| MNAR      |     400 | External, 3k MNAR-biased                        | 1.00 / 0.02                | 0.42 / 0.28    | 0.40 / 0.30             | 0.76 / 0.11                  | 0.59 / 0.27         |

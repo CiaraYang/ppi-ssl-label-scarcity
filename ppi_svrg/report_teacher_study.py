@@ -35,7 +35,9 @@ TABLE_TEACHERS = ["external_300", "external_1000", "external_3000", "external_30
                   "external_3000_mnar"]
 TEACHER_LABEL = {"external_30000": "External, 30k labels", "external_3000": "External, 3k labels",
                  "external_1000": "External, 1k labels", "external_300": "External, 300 labels",
-                 "crossfit_k5": "Cross-fit on student's own labels", "external_3000_mnar": "External, 3k MNAR-biased"}
+                 "crossfit_k5": "Cross-fit on student's own labels (legacy rule)",
+                 "crossfit_oof_k5": "Cross-fit on student's own labels (pool-wide OOF)",
+                 "external_3000_mnar": "External, 3k MNAR-biased"}
 METHOD_LABEL = {"supervised": "Supervised", "soft_distill": "Soft distillation", "ppi_only": "PPI",
                 "ppi_tuned": "PPI++ (tuned β)", "original_svrg": "PPI-SVRG", "ipw_ppi_tuned": "IPW PPI++"}
 # Fixed categorical order (blue, orange, aqua, yellow, magenta); supervised is the neutral reference.
@@ -74,6 +76,12 @@ GAIN_MARGIN = 0.5  # pp; smallest accuracy gain we would call useful (one-sided 
 INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 
 
+def crossfit_name(runs):
+    """The cross-fit teacher present in this results folder (legacy or pool-wide OOF)."""
+    cf = pd.read_csv(runs / "teacher_quality" / "crossfit_teachers.csv", encoding="utf-8-sig")
+    return cf.teacher.iloc[0]
+
+
 def load(runs):
     quality = pd.read_csv(runs / "teacher_quality" / "scores.csv", encoding="utf-8-sig")
     follow = pd.read_csv(runs / "teacher_followup" / "scores.csv", encoding="utf-8-sig")
@@ -93,9 +101,10 @@ def teacher_quality(runs):
     ext = pd.read_json(runs / "teacher_quality" / "teachers.json")
     cf = pd.read_csv(runs / "teacher_quality" / "crossfit_teachers.csv", encoding="utf-8-sig")
     acc = {(s, r.teacher): r.teacher_test_accuracy_pct for r in ext.itertuples() for s in SCENARIOS
-           if r.teacher != "crossfit_k5"}
+           if not r.teacher.startswith("crossfit")}
+    name = cf.teacher.iloc[0]  # crossfit_k5 in the committed results/, crossfit_oof_k5 in new runs
     for s in SCENARIOS:
-        acc[s, "crossfit_k5"] = cf[cf.scenario == s].teacher_test_accuracy_pct.mean()
+        acc[s, name] = cf[cf.scenario == s].teacher_test_accuracy_pct.mean()
     return acc
 
 
@@ -322,6 +331,9 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     for stale in out.glob("*"):
         stale.unlink()
+    global TABLE_TEACHERS
+    name = crossfit_name(args.runs)
+    TABLE_TEACHERS = [name if t.startswith("crossfit") else t for t in TABLE_TEACHERS]
     scores = load(args.runs)
     teacher_acc = teacher_quality(args.runs)
 

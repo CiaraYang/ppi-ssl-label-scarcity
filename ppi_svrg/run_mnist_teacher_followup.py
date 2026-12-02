@@ -111,16 +111,6 @@ class TunedStrength:
         return self.lam * min(1.0, (step - 1) / max(1, self.ramp_updates))
 
 
-def crossfit_cached(out, scenario, seed, images, y, train_visible, teacher_steps):
-    path = out / "crossfit" / f"{scenario}_{seed}.pt"
-    if path.is_file():
-        return torch.load(path, map_location="cpu", weights_only=True)
-    logits, _, _ = tq.crossfit_logits(images, y, train_visible, seed, teacher_steps)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(logits, path)
-    return logits
-
-
 def run_mask(out, scenario, seed, teacher_names, steps, teacher_steps):
     inputs = tq.inputs
     images, y, reference = inputs["images"], inputs["labels"], inputs["reference"]
@@ -133,8 +123,7 @@ def run_mask(out, scenario, seed, teacher_names, steps, teacher_steps):
     scores, lambdas, cache = [], [], {}
     for name in teacher_names:
         if name == tq.CROSSFIT:
-            visible = revealed[0]
-            logits = crossfit_cached(out, scenario, seed, images, y, visible[train_map[visible] >= 0], teacher_steps)
+            logits, _ = tq.crossfit_teacher(out.parent, scenario, seed, revealed, teacher_steps)
         else:
             logits = inputs["teachers"][name]
         data, ipw, validation, counts = fair.make_case(
@@ -216,7 +205,7 @@ def run(args):
     out = args.out / "teacher_followup"
     out.mkdir(parents=True, exist_ok=True)
     design = {
-        "version": "mnist-teacher-followup-2", "lambda_data": "validation labels", "quick": quick, "scenarios": list(tq.SCENARIOS),
+        "version": "mnist-teacher-followup-3", "crossfit": tq.cf.CROSSFIT_VERSION, "lambda_data": "validation labels", "quick": quick, "scenarios": list(tq.SCENARIOS),
         "mask_seeds": list(seeds), "teachers": list(names), "steps": list(steps),
         "arms": {k: list(v) for k, v in ARMS.items()}, "lambda_every": LAMBDA_EVERY,
         "ipw_source": "oracle", "teacher_training": {**tq.TEACHER, "steps": teacher_steps}, "folds": tq.FOLDS,

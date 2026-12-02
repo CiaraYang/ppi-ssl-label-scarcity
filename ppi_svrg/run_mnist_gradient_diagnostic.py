@@ -39,6 +39,7 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
+from ppi_svrg import crossfit as cf
 from ppi_svrg import run_mnist_fair_ipw as fair
 from ppi_svrg import run_mnist_teacher_quality as tq
 from ppi_svrg.mnar_core import simulate_labels
@@ -98,7 +99,7 @@ class Moments:
                 "relative_rmse": np.sqrt(bias_sq + variance) / norm}
 
 
-def run_mask(out, scenario, seed, teacher_names):
+def run_mask(out, scenario, seed, teacher_names, teacher_steps):
     inputs = tq.inputs
     images, y, reference = inputs["images"], inputs["labels"], inputs["reference"]
     train_ids, train_map = inputs["train_ids"], inputs["train_map"]
@@ -109,8 +110,7 @@ def run_mask(out, scenario, seed, teacher_names):
     cases = {}
     for name in teacher_names:
         if name == tq.CROSSFIT:
-            path = out.parent / "teacher_followup" / "crossfit" / f"{scenario}_{seed}.pt"
-            logits = torch.load(path, map_location="cpu", weights_only=True)
+            logits, _ = tq.crossfit_teacher(out.parent, scenario, seed, revealed, teacher_steps)
         else:
             logits = inputs["teachers"][name]
         cases[name] = fair.make_case(scenario, seed, images, logits, y, inputs["visible"], train_ids, train_map,
@@ -169,13 +169,10 @@ def run(args):
     seeds = tq.MASK_SEEDS[:1] if quick else tq.MASK_SEEDS[:args.teacher_masks]
     names = ("external_30000", "external_300", tq.CROSSFIT) if quick else (*tq.EXTERNAL, tq.CROSSFIT)
     teacher_dir = args.out / "teacher_quality"
-    for scenario in tq.SCENARIOS:
-        for seed in seeds:
-            if not (args.out / "teacher_followup" / "crossfit" / f"{scenario}_{seed}.pt").is_file():
-                raise FileNotFoundError("Run --study teacher_followup first; cross-fit logits are reused from it.")
+    teacher_steps = 60 if quick else tq.TEACHER["steps"]
     out = args.out / "gradient_diagnostic"
     out.mkdir(parents=True, exist_ok=True)
-    design = {"version": "mnist-gradient-diagnostic-1", "quick": quick, "scenarios": list(tq.SCENARIOS),
+    design = {"version": "mnist-gradient-diagnostic-2", "crossfit": cf.CROSSFIT_VERSION, "teacher_steps": teacher_steps, "quick": quick, "scenarios": list(tq.SCENARIOS),
               "mask_seeds": list(seeds), "teachers": list(names), "states": list(STATES), "draws": DRAWS,
               "batch": BATCH, "estimators": list(ESTIMATORS), "imputation_temperature": 1.0,
               "python": platform.python_version(), "torch": str(torch.__version__)}
@@ -195,7 +192,7 @@ def run(args):
                     if path.is_file():
                         cases[scenario, seed] = json.loads(path.read_text(encoding="utf-8"))
                     else:
-                        pending[pool.submit(run_mask, out, scenario, seed, names)] = (scenario, seed, path)
+                        pending[pool.submit(run_mask, out, scenario, seed, names, teacher_steps)] = (scenario, seed, path)
             for future in as_completed(pending):
                 scenario, seed, path = pending[future]
                 cases[scenario, seed] = future.result()

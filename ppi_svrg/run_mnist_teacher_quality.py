@@ -10,12 +10,13 @@ external_1000       2C2D on a uniform 1,000-label subset of A
 external_300        2C2D on a uniform 300-label subset of A
 external_3000_mnar  2C2D on a 3,000-label subset of A drawn with the severe-MNAR class
                     probabilities, so the teacher inherits the student's label bias
-crossfit_k5         no A labels at all: five 2C2D teachers trained on the student's own
-                    visible training labels. Each visible label gets the logits of the fold
-                    teacher that did not see it; every other image gets the fold average
-                    (cross-prediction-powered inference, Zrnic & Candes 2024)
+crossfit_oof_k5     no A labels at all: the 24,000-image training pool is split into five
+                    label-independent folds; each fold's teacher is trained on the visible
+                    labels of the other four folds and predicts every image of its own fold,
+                    labelled or not (see ppi_svrg/crossfit.py; cross-PPI, Zrnic & Candes 2024).
+                    It replaces crossfit_k5, whose rule depended on label visibility.
 
-crossfit_k5 is the equal-label-budget setting: every arm, including supervised Adam, uses only
+crossfit_oof_k5 is the equal-label-budget setting: every arm, including supervised Adam, uses only
 the same ~2,400 visible training labels. The external teachers are "pre-trained models" of
 graded quality. Teachers are trained with a fixed step rule; test scores never select them.
 """
@@ -34,6 +35,7 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
+from ppi_svrg import crossfit as cf
 from ppi_svrg import run_mnist_fair_ipw as fair
 from ppi_svrg import snapshots
 from ppi_svrg.mnar_core import simulate_labels
@@ -48,8 +50,7 @@ MASK_SEEDS = tuple(range(100, 120))  # the main study's evaluation masks
 STEPS = (200, 350, 500)
 EXTERNAL = {"external_30000": None, "external_3000": 3000, "external_1000": 1000,
             "external_300": 300, "external_3000_mnar": 3000}
-CROSSFIT = "crossfit_k5"
-FOLDS = 5
+CROSSFIT = "crossfit_oof_k5"  # results/ still holds the legacy "crossfit_k5" rows
 # One fixed rule for every newly trained teacher (the archived 30K teacher keeps its own run).
 TEACHER = {"steps": 600, "batch_size": 128, "lr": 1e-3, "betas": (0.9, 0.999), "seed": 31415}
 TEACHER_SEED_OFFSET = {"external_3000": 1, "external_1000": 2, "external_300": 3, "external_3000_mnar": 4}
@@ -132,27 +133,6 @@ def build_external_teachers(data_dir, reference_dir, out, steps, names, test):
     return rows
 
 
-def crossfit_logits(images, labels, train_visible, mask_seed, steps):
-    """Out-of-fold logits for visible training labels; fold-average logits everywhere else."""
-    order = np.random.default_rng([mask_seed, 6113]).permutation(len(train_visible))
-    folds = np.array_split(order, FOLDS)
-    total = torch.zeros(len(images), 10)
-    held_out = torch.zeros(len(train_visible), 10)
-    models = []
-    for fold, held in enumerate(folds):
-        keep = np.setdiff1d(order, held)
-        ids = train_visible[keep]
-        model = train_teacher(images[ids], torch.from_numpy(labels[ids]), 10_000 * mask_seed + fold, steps)
-        logits = predict_logits(model, images, torch.device("cpu"), 512)
-        total += logits / FOLDS
-        held_out[held] = logits[train_visible[held]]
-        models.append(model)
-    combined = total.clone()
-    combined[train_visible] = held_out
-    oof_accuracy = float((held_out.argmax(-1).numpy() == labels[train_visible]).mean() * 100)
-    return combined, models, oof_accuracy
-
-
 def initialize(data_dir, reference_dir, out, threads, teacher_names):
     global inputs
     torch.set_num_threads(threads)
@@ -175,7 +155,24 @@ def plan(steps):
     return {"supervised": supervised, **arms}, work
 
 
-def run_mask(scenario, seed, teacher_names, steps, teacher_steps):
+def crossfit_teacher(out_root, scenario, seed, revealed, teacher_steps):
+    """Shared OOF cross-fit logits for one mask (built once, reused by every study under out_root)."""
+    visible = revealed[0]
+    train_ids, train_map = inputs["train_ids"], inputs["train_map"]
+    return cf.cached_crossfit(out_root, scenario, seed, inputs["images"], inputs["labels"], train_ids,
+                              visible[train_map[visible] >= 0], teacher_steps, inputs["test"])
+
+
+def crossfit_row(scenario, seed, record, revealed):
+    visible = revealed[0]
+    train_visible = visible[inputs["train_map"][visible] >= 0]
+    return {"scenario": scenario, "mask_seed": seed, "teacher": CROSSFIT, "training_labels": len(train_visible),
+            "labels_0_4": int((inputs["labels"][train_visible] < 5).sum()),
+            "out_of_fold_accuracy_pct": record["audit"]["oof_accuracy_on_visible_pct"],
+            **record.get("teacher_test", {})}
+
+
+def run_mask(out_root, scenario, seed, teacher_names, steps, teacher_steps):
     images, y, reference = inputs["images"], inputs["labels"], inputs["reference"]
     train_ids, train_map, test = inputs["train_ids"], inputs["train_map"], inputs["test"]
     revealed = simulate_labels(y, inputs["teachers"]["external_30000"], reference["label_n"], scenario, seed,
@@ -185,17 +182,8 @@ def run_mask(scenario, seed, teacher_names, steps, teacher_steps):
     supervised_rows = None
     for name in teacher_names:
         if name == CROSSFIT:
-            visible = revealed[0]
-            train_visible = visible[train_map[visible] >= 0]
-            start = time.perf_counter()
-            logits, models, oof = crossfit_logits(images, y, train_visible, seed, teacher_steps)
-            fold_scores = [teacher_scores(model, test) for model in models]
-            teacher_rows.append({
-                "scenario": scenario, "mask_seed": seed, "teacher": name, "training_labels": len(train_visible),
-                "labels_0_4": int((y[train_visible] < 5).sum()), "out_of_fold_accuracy_pct": oof,
-                "training_seconds": time.perf_counter() - start,
-                **{key: float(np.mean([row[key] for row in fold_scores])) for key in fold_scores[0]},
-            })
+            logits, record = crossfit_teacher(out_root, scenario, seed, revealed, teacher_steps)
+            teacher_rows.append(crossfit_row(scenario, seed, record, revealed))
         else:
             logits = inputs["teachers"][name]
         data, ipw, validation, counts = fair.make_case(
@@ -280,8 +268,8 @@ def run(args):
     out = args.out / "teacher_quality"
     out.mkdir(parents=True, exist_ok=True)
     design = {
-        "version": "mnist-teacher-quality-1", "quick": quick, "scenarios": list(SCENARIOS), "mask_seeds": list(seeds),
-        "teachers": list(names), "steps": list(steps), "arms": list(ARMS), "folds": FOLDS,
+        "version": "mnist-teacher-quality-2", "quick": quick, "scenarios": list(SCENARIOS), "mask_seeds": list(seeds),
+        "teachers": list(names), "steps": list(steps), "arms": list(ARMS), "crossfit": cf.CROSSFIT_VERSION, "folds": cf.FOLDS,
         "teacher_training": {**TEACHER, "steps": teacher_steps}, "subset_seed": SUBSET_SEED,
         "lightweight_snapshot": list(snapshots.CANDIDATES[snapshots.SWEEP_CANDIDATE]),
         "protocol": asdict(fair.FAIR_PROTOCOL), "train_weights": "ones",
@@ -308,7 +296,7 @@ def run(args):
                     if path.is_file():
                         cases[scenario, seed] = json.loads(path.read_text(encoding="utf-8"))
                     else:
-                        future = pool.submit(run_mask, scenario, seed, names, steps, teacher_steps)
+                        future = pool.submit(run_mask, args.out, scenario, seed, names, steps, teacher_steps)
                         pending[future] = (scenario, seed, path)
             for future in as_completed(pending):
                 scenario, seed, path = pending[future]

@@ -25,6 +25,7 @@ import platform
 from filelock import FileLock
 import torch
 
+from ppi_svrg import crossfit as cf
 from ppi_svrg import run_mnist_fair_ipw as fair
 from ppi_svrg import run_mnist_teacher_quality as tq
 from ppi_svrg import snapshots
@@ -33,7 +34,7 @@ from ppi_svrg.mnar_core import simulate_labels
 ORACLE_POOL = 4096
 
 
-def run_mask(out, scenario, seed, teacher_names, steps):
+def run_mask(out, scenario, seed, teacher_names, steps, teacher_steps):
     inputs = tq.inputs
     images, y, reference = inputs["images"], inputs["labels"], inputs["reference"]
     train_ids, train_map, test = inputs["train_ids"], inputs["train_map"], inputs["test"]
@@ -44,8 +45,7 @@ def run_mask(out, scenario, seed, teacher_names, steps):
     scores = []
     for name in teacher_names:
         if name == tq.CROSSFIT:
-            path = out.parent / "teacher_followup" / "crossfit" / f"{scenario}_{seed}.pt"
-            logits = torch.load(path, map_location="cpu", weights_only=True)
+            logits, _ = tq.crossfit_teacher(out.parent, scenario, seed, revealed, teacher_steps)
         else:
             logits = inputs["teachers"][name]
         data, ipw, validation, counts = fair.make_case(
@@ -65,13 +65,10 @@ def run(args):
     seeds = tq.MASK_SEEDS[:1] if quick else tq.MASK_SEEDS[:args.teacher_masks]
     names = ("external_30000", "external_300", tq.CROSSFIT) if quick else (*tq.EXTERNAL, tq.CROSSFIT)
     teacher_dir = args.out / "teacher_quality"
-    for scenario in tq.SCENARIOS:
-        for seed in seeds:
-            if not (args.out / "teacher_followup" / "crossfit" / f"{scenario}_{seed}.pt").is_file():
-                raise FileNotFoundError("Run --study teacher_followup first; cross-fit logits are reused from it.")
+    teacher_steps = 60 if quick else tq.TEACHER["steps"]
     out = args.out / "svrg_oracle"
     out.mkdir(parents=True, exist_ok=True)
-    design = {"version": "mnist-svrg-oracle-1", "quick": quick, "scenarios": list(tq.SCENARIOS),
+    design = {"version": "mnist-svrg-oracle-2", "crossfit": cf.CROSSFIT_VERSION, "teacher_steps": teacher_steps, "quick": quick, "scenarios": list(tq.SCENARIOS),
               "mask_seeds": list(seeds), "teachers": list(names), "steps": list(steps), "oracle_pool": ORACLE_POOL,
               "protocol": asdict(fair.FAIR_PROTOCOL), "python": platform.python_version(),
               "torch": str(torch.__version__)}
@@ -92,7 +89,7 @@ def run(args):
                     if path.is_file():
                         cases[scenario, seed] = json.loads(path.read_text(encoding="utf-8"))
                     else:
-                        pending[pool.submit(run_mask, out, scenario, seed, names, steps)] = (scenario, seed, path)
+                        pending[pool.submit(run_mask, out, scenario, seed, names, steps, teacher_steps)] = (scenario, seed, path)
             for future in as_completed(pending):
                 scenario, seed, path = pending[future]
                 cases[scenario, seed] = future.result()

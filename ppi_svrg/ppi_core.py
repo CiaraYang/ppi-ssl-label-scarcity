@@ -16,6 +16,18 @@ def auxiliary_loss(student_logits, teacher_logits, temperature: float):
     return -(q * F.log_softmax(student_logits / temperature, dim=-1)).sum(-1).mean() * temperature**2
 
 
+def capped_auxiliary_loss(student_logits, teacher_logits, temperature: float, cap: float):
+    """auxiliary_loss with each image's KL(q || p_T) capped at `cap` (bounded-PPI labelled term).
+
+    Below the cap the gradient equals auxiliary_loss's; above it the image contributes no gradient.
+    """
+    q = F.softmax(teacher_logits.detach() / temperature, dim=-1)
+    log_p = F.log_softmax(student_logits / temperature, dim=-1)
+    entropy = -(q * torch.log(q.clamp_min(1e-12))).sum(-1)
+    kl = -(q * log_p).sum(-1) - entropy
+    return ((kl.clamp_max(cap) + entropy) * temperature**2).mean()
+
+
 def ramp_strength(step: int, total_steps: int, config: dict, rho: float) -> float:
     progress = step / max(1, total_steps)
     return config["alpha"] * config["u_max"] * min(1.0, progress / config["ramp_u"]) * rho
