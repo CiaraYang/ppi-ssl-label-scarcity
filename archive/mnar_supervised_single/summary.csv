@@ -1,5 +1,0 @@
-﻿optimizer,method,seeds,accuracy_mean_pct,accuracy_sd_pp,ci95_low_pct,ci95_high_pct,test_loss_mean,gradient_examples,training_seconds_mean
-adam,baseline,1,91.61,,,,0.41467041549682615,140800,10.561495215001287
-adam,svrg,1,91.72,,,,0.5524774894714356,430750,26.922417681000752
-adam,svrg_2epoch,1,91.74,,,,0.5346871643066406,356175,23.915657881001607
-adam,ppi_svrg,1,94.29,,,,0.22849399185180663,1781600,104.4303417570004

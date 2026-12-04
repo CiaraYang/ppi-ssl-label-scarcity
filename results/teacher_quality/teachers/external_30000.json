@@ -1,9 +1,0 @@
-{
-  "teacher": "external_30000",
-  "training_labels": 30000,
-  "labels_0_4": 15253,
-  "source": "archived reference checkpoint (20 epochs, batch 256)",
-  "teacher_test_accuracy_pct": 99.15,
-  "teacher_test_low_group_recall_pct": 99.40885582173236,
-  "teacher_test_high_group_recall_pct": 98.87203165425035
-}

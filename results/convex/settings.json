@@ -1,0 +1,41 @@
+{
+  "mu": 0.001,
+  "mu_validation_accuracy": {
+    "0.0001": 84.06485572415323,
+    "0.001": 84.1484766155523,
+    "0.01": 77.82536399653983
+  },
+  "learning_rates": {
+    "1": {
+      "mnar_severe": {
+        "sgd_const": 0.01,
+        "sgd_decay": 0.1,
+        "adam": 0.001,
+        "svrg": 0.3
+      },
+      "mcar": {
+        "sgd_const": 0.03,
+        "sgd_decay": 0.1,
+        "adam": 0.0003,
+        "svrg": 0.1
+      }
+    },
+    "0.5": {
+      "mnar_severe": {
+        "sgd_const": 0.01,
+        "sgd_decay": 0.1,
+        "adam": 0.001,
+        "svrg": 0.1
+      },
+      "mcar": {
+        "sgd_const": 0.03,
+        "sgd_decay": 0.1,
+        "adam": 0.0003,
+        "svrg": 0.1
+      }
+    }
+  },
+  "batch": 8,
+  "budget_passes": 50.0,
+  "target_se": 0.1
+}

@@ -1,7 +1,0 @@
-{
-  "candidate": "snapshot_160",
-  "mean_validation_ipw_loss": {
-    "snapshot_128": 0.2438135130036156,
-    "snapshot_160": 0.22801861874454882
-  }
-}

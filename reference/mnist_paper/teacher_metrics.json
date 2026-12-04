@@ -1,8 +1,0 @@
-{
-  "loss": 0.03641030455827713,
-  "accuracy_pct": 99.15,
-  "training_seconds": 477.62890319980215,
-  "paper_teacher_test_accuracy_pct": 99.16,
-  "teacher_training_labels": 30000,
-  "checkpoint_rule": "fixed final epoch"
-}

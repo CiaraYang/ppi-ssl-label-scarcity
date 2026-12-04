@@ -1,5 +1,0 @@
-﻿optimizer,method,successful_seeds,test_accuracy_mean_pct,test_accuracy_sd_pp,ci95_low_pct,ci95_high_pct,test_loss_mean,training_seconds_mean,paper_accuracy_pct,difference_from_paper_pp,run_type
-adam,baseline,1,91.97,,,,0.3885485725402832,9.676035099895671,92.7,-0.730000000000004,full_protocol
-adam,ppi_svrg,1,95.25,,,,0.1874534523010254,116.8737362002721,95.64,-0.39000000000000057,full_protocol
-momentum,baseline,1,91.2,,,,0.33541086883544924,8.828138000681065,92.12,-0.9200000000000017,full_protocol
-momentum,ppi_svrg,1,93.22,,,,0.23150196342468263,102.20366040000226,94.81,-1.5900000000000034,full_protocol

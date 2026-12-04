@@ -1,6 +1,7 @@
-# Fresh training output (committed results live in results/)
-runs/
-runs_quick/
+# Local only: per-mask caches, run logs and the pre-reorganisation project (kept in git history up to dd3fbaa)
+cache/
+logs/
+legacy/
 *.log
 
 # Python / OS

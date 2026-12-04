@@ -1,0 +1,25 @@
+{
+  "rule": "max mean validation accuracy over updates 200/350/500, both scenarios, dev masks 200-203",
+  "chosen": {
+    "soft_distill": 16,
+    "ppi": 16,
+    "ppi_unbounded": 1
+  },
+  "score": {
+    "ppi@1": 90.5858694712321,
+    "ppi@2": 91.80941104888916,
+    "ppi@4": 92.48321215311687,
+    "ppi@8": 92.20027510325114,
+    "ppi@16": 92.7472152709961,
+    "ppi_unbounded@1": 90.43264961242676,
+    "ppi_unbounded@2": 89.4772933324178,
+    "ppi_unbounded@4": 89.56256516774495,
+    "ppi_unbounded@8": 86.46699619293213,
+    "ppi_unbounded@16": 78.21964009602864,
+    "soft_distill@1": 90.38981278737386,
+    "soft_distill@2": 91.29413350423177,
+    "soft_distill@4": 92.25081888834636,
+    "soft_distill@8": 92.91567420959473,
+    "soft_distill@16": 93.18152809143066
+  }
+}
