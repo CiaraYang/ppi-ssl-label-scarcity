@@ -7,18 +7,13 @@ Base arms
     soft_distill    CE(lab) + beta KD(pool)
     ppi_unbounded   CE(lab) - beta KD(lab) + beta KD(pool)                     original PPI (no lower bound)
     ppi             CE(lab) - beta KDcap(lab) + beta KD(pool)                  bounded PPI (labelled KL <= 1 nat)
-Attempts to make PPI correct the MNAR bias (all bounded)
-    ppi_w05         rectifier weighted by (pi_hat_k / labelled share_k)^0.5, pi_hat from BBSE
-    ppi_strat       labelled batch drawn class-stratified with quotas from pi_hat
-    brier_ppi       CE(lab) - 2 beta Brier(lab) + 2 beta Brier(pool)           bounded by construction
 SVRG snapshots (base = bounded PPI; snapshot refreshed every REFRESH updates)
     gyx_standard    grad CE(lab; theta) + beta [A(snap) - grad KDcap(lab[:256]; snap)], anchor A on 1,500 pool images
     gyx_light       same with a 160-image labelled correction and a 1,050-image anchor
     svrg_pool       bounded PPI - beta (grad KD(pool; snap) - A(snap))         textbook SVRG on the pool term
-    alpha_svrg      as svrg_pool with coefficient alpha_t decaying linearly 1 -> 0
     labelled_svrg   bounded PPI - (grad r(lab; snap) - Rbar(snap)), Rbar = rectifier over all training labels
 Cost (per-image gradients): base arms 512 per update; gyx_standard 512 (+1,500 per refresh); gyx_light 416
-(+1,050); svrg_pool / alpha_svrg 768 (+1,500); labelled_svrg 768 (+n labels). Same-budget comparisons use the
+(+1,050); svrg_pool 768 (+1,500); labelled_svrg 768 (+n labels). Same-budget comparisons use the
 control evaluated at exactly floor(arm's cumulative gradients / 512) updates.
 """
 
@@ -41,12 +36,11 @@ HORIZONS = (200, 350, 500)
 REFRESH = 11
 LR_GRID = (1, 2, 4, 8, 16)
 TUNE_ARMS = ("soft_distill", "ppi", "ppi_unbounded")
-SNAPSHOT_ARMS = ("gyx_standard", "gyx_light", "svrg_pool", "alpha_svrg", "labelled_svrg")
-ARMS = ("soft_distill", "ppi_unbounded", "ppi", "ppi_w05", "ppi_strat", "brier_ppi", *SNAPSHOT_ARMS)
+SNAPSHOT_ARMS = ("gyx_standard", "gyx_light", "svrg_pool", "labelled_svrg")
+ARMS = ("soft_distill", "ppi_unbounded", "ppi", *SNAPSHOT_ARMS)
 CONTROLS = ("ppi", "soft_distill")
 GYX = {"gyx_standard": (256, 1500), "gyx_light": (160, 1050)}
 POOL_ANCHOR = 1500
-BRIER_SCALE = 2.0
 
 
 def work_after(arm, step, n):
@@ -54,18 +48,11 @@ def work_after(arm, step, n):
     if arm in GYX:
         lab, anchor = GYX[arm]
         return (C.BATCH + lab) * step + anchor * refreshes
-    if arm in ("svrg_pool", "alpha_svrg"):
+    if arm == "svrg_pool":
         return 3 * C.BATCH * step + POOL_ANCHOR * refreshes
     if arm == "labelled_svrg":
         return 3 * C.BATCH * step + n * refreshes
     return 2 * C.BATCH * step
-
-
-def quotas(prior, batch):
-    raw = prior * batch
-    q = np.floor(raw).astype(int)
-    q[np.argsort(raw - q)[::-1][:batch - q.sum()]] += 1
-    return q
 
 
 def grads(model, loss, retain=False):
@@ -100,6 +87,8 @@ def diagnostics(model, images, teacher, positions, labels):
 
 def train(case, arm, lr, checkpoints, seed=None):
     """Train one arm; return one row per checkpoint."""
+    if arm not in ARMS:
+        raise ValueError(f"Unsupported MLP arm: {arm}")
     seed = case["seed"] if seed is None else seed
     images, teacher, labels_all = case["images"], case["teacher"], case["labels"]
     positions = torch.from_numpy(case["train"])
@@ -110,13 +99,7 @@ def train(case, arm, lr, checkpoints, seed=None):
     opt = C.adam(model, C.BASE_LR * lr)
     pool_batches = C.shuffled_batches(n_pool, C.BATCH, seed, 5921)
     anchor_rng = np.random.default_rng([seed, 5922])
-    if arm == "ppi_strat":
-        by_class = [np.flatnonzero(labels.numpy() == k) for k in range(10)]
-        q = quotas(case["prior"], C.BATCH)
-        strat_rng = np.random.default_rng([seed, 7171])
-    else:
-        labeled_batches = C.shuffled_batches(n, C.BATCH, seed, 741)
-    weights = C.class_weights(case["prior"], labels.numpy(), 0.5) if arm == "ppi_w05" else torch.ones(n)
+    labeled_batches = C.shuffled_batches(n, C.BATCH, seed, 741)
     snapshot = anchor = None
     rows = []
     wanted = set(checkpoints)
@@ -133,10 +116,7 @@ def train(case, arm, lr, checkpoints, seed=None):
                 anchor = pool_anchor(snapshot, images, teacher, torch.from_numpy(anchor_rng.choice(n_pool, POOL_ANCHOR, replace=False)))
         opt.zero_grad(set_to_none=True)
         pool = next(pool_batches)
-        if arm == "ppi_strat":
-            batch = torch.from_numpy(np.concatenate([strat_rng.choice(by_class[k], q[k], replace=True) for k in range(10) if q[k]]))
-        else:
-            batch = next(labeled_batches)
+        batch = next(labeled_batches)
         keys = positions[batch]
         x_lab = C.to_x(images, keys)
         if arm in GYX:
@@ -150,26 +130,20 @@ def train(case, arm, lr, checkpoints, seed=None):
         else:
             logits = model(x_lab)
             z_pool = model(C.to_x(images, pool))
-            if arm == "brier_ppi":
-                loss = (torch.nn.functional.cross_entropy(logits, labels[batch])
-                        - BRIER_SCALE * beta * C.brier(logits, teacher[keys]).mean()
-                        + BRIER_SCALE * beta * C.brier(z_pool, teacher[pool]).mean())
-            else:
-                cap = None if arm == "ppi_unbounded" else C.KL_CAP
-                ce, kdc = C.per_image(logits, teacher[keys], labels[batch], cap)
-                strength = 0.0 if arm == "soft_distill" else beta
-                loss = (weights[batch] * (ce - strength * kdc)).mean() + beta * C.kd(z_pool, teacher[pool])
+            cap = None if arm == "ppi_unbounded" else C.KL_CAP
+            ce, kdc = C.per_image(logits, teacher[keys], labels[batch], cap)
+            strength = 0.0 if arm == "soft_distill" else beta
+            loss = (ce - strength * kdc).mean() + beta * C.kd(z_pool, teacher[pool])
             if not torch.isfinite(loss.detach()):
                 for s in sorted(wanted):
                     if s >= step:
                         rows.append({"arm": arm, "updates": s, "gradient_examples": work_after(arm, s, n), "diverged": True})
                 return rows
             loss.backward()
-            if arm in ("svrg_pool", "alpha_svrg"):
-                alpha = 1.0 if arm == "svrg_pool" else 1 - (step - 1) / LAST_UPDATE
+            if arm == "svrg_pool":
                 g_snap = grads(snapshot, C.kd(snapshot(C.to_x(images, pool)), teacher[pool]))
                 for p, a, g in zip(model.parameters(), anchor, g_snap):
-                    p.grad.add_(g - a, alpha=-beta * alpha)
+                    p.grad.add_(g - a, alpha=-beta)
             elif arm == "labelled_svrg":
                 ce_s, kdc_s = C.per_image(snapshot(x_lab), teacher[keys], labels[batch])
                 g_snap = grads(snapshot, (ce_s - beta_r * kdc_s).mean())
@@ -255,14 +229,14 @@ def study(jobs_n=8):
     out = C.RESULTS_DIR / "mlp"
     cases = run_parallel(study_mask, [(s, m) for s in C.SCENARIOS for m in C.STUDY_MASKS], C.CACHE_DIR / "mlp",
                          jobs_n, (chosen,))
-    rows = [r for c in cases for r in c["rows"]]
+    rows = [r for c in cases for r in c["rows"] if r["arm"] in ARMS]
     d = pd.DataFrame(rows)
     out.mkdir(parents=True, exist_ok=True)
     d.to_csv(out / "curves.csv", index=False)
     pd.DataFrame([c["info"] for c in cases]).to_csv(out / "masks.csv", index=False)
     pd.DataFrame(paired(d)).to_csv(out / "paired.csv", index=False)
     C.save_json(out / "settings.json", {"learning_rate_multipliers": chosen, "base_lr": C.BASE_LR, "kl_cap": C.KL_CAP,
-                                        "refresh": REFRESH, "horizons": list(HORIZONS), "masks": list(C.STUDY_MASKS)})
+                                        "arms": list(ARMS), "refresh": REFRESH, "horizons": list(HORIZONS), "masks": list(C.STUDY_MASKS)})
 
 
 def paired(d):

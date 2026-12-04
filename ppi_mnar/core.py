@@ -250,10 +250,6 @@ def per_image(logits, teacher, labels, cap=KL_CAP):
     return F.cross_entropy(logits, labels, reduction="none"), (kl + entropy) * TEMPERATURE ** 2
 
 
-def brier(logits, teacher):
-    return (F.softmax(logits / TEMPERATURE, -1) - F.softmax(teacher / TEMPERATURE, -1)).square().sum(-1)
-
-
 def confusion_metrics(cm):
     cm = np.asarray(cm, dtype=float)
     tp = cm.diagonal()

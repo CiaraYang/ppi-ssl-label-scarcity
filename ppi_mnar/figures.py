@@ -12,25 +12,25 @@ import numpy as np
 import pandas as pd
 
 from ppi_mnar import core as C
+from ppi_mnar.mlp import ARMS, SNAPSHOT_ARMS
 
 FIG = C.ROOT / "figures"
 SCEN = {"mnar_severe": "Severe MNAR", "mcar": "MCAR"}
 # fixed categorical order (Okabe-Ito); colour follows the method, never its rank
-COLOR = {"soft_distill": "#0072B2", "ppi": "#D55E00", "ppi_unbounded": "#999999", "ppi_w05": "#CC79A7",
-         "ppi_strat": "#009E73", "brier_ppi": "#E69F00", "gyx_standard": "#56B4E9", "gyx_light": "#F0E442",
-         "svrg_pool": "#000000", "alpha_svrg": "#8C564B", "labelled_svrg": "#7F3C8D",
+COLOR = {"soft_distill": "#0072B2", "ppi": "#D55E00", "ppi_unbounded": "#999999",
+         "gyx_standard": "#56B4E9", "gyx_light": "#B59B00",
+         "svrg_pool": "#000000", "labelled_svrg": "#7F3C8D",
          "sgd_const": "#999999", "sgd_decay": "#E69F00", "adam": "#0072B2", "svrg": "#D55E00", "exact": "#000000"}
 NAME = {"soft_distill": "Soft distillation", "ppi": "Bounded PPI", "ppi_unbounded": "Original PPI (unbounded)",
-        "ppi_w05": "PPI, class weights^0.5", "ppi_strat": "PPI, stratified batch", "brier_ppi": "PPI, Brier loss",
-        "gyx_standard": "PPI-SVRG (archived, standard)", "gyx_light": "PPI-SVRG (archived, light)",
-        "svrg_pool": "SVRG on pool term", "alpha_svrg": "alpha-SVRG", "labelled_svrg": "SVRG on labelled term",
+        "gyx_standard": "Snapshot (standard)", "gyx_light": "Snapshot (light)",
+        "svrg_pool": "SVRG on pool term", "labelled_svrg": "SVRG on labelled term",
         "sgd_const": "SGD (constant lr)", "sgd_decay": "SGD (1/t decay)", "adam": "Adam", "svrg": "SVRG", "exact": "Exact solution"}
 plt.rcParams.update({"figure.dpi": 150, "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True,
                      "grid.alpha": 0.25, "lines.linewidth": 1.8, "font.size": 9, "legend.frameon": False})
 
 
 def save(fig, name):
-    FIG.mkdir(parents=True, exist_ok=True)
+    (FIG / name).parent.mkdir(parents=True, exist_ok=True)
     fig.tight_layout()
     for ext in ("png", "pdf"):
         fig.savefig(FIG / f"{name}.{ext}", bbox_inches="tight")
@@ -58,7 +58,7 @@ def fig_lr(tune):
         ax.set_title(f"{title}: test accuracy after 1,000 updates")
     axes[0].set_ylabel("Test accuracy (%)")
     axes[0].legend()
-    save(fig, "fig1_learning_rate_and_unbounded_ppi")
+    save(fig, "supplement/s1_learning_rate")
 
 
 def fig_mechanism(curves):
@@ -77,11 +77,11 @@ def fig_mechanism(curves):
     axes[2].set_yscale("log")
     axes[0].legend()
     fig.suptitle("Severe MNAR: the unbounded PPI rectifier pushes the student away from the teacher on labelled images", y=1.04)
-    save(fig, "fig2_unbounded_ppi_mechanism")
+    save(fig, "fig1_ppi_stability")
 
 
 def fig_snapshot_curves(curves):
-    arms = ("soft_distill", "ppi", "gyx_standard", "gyx_light", "svrg_pool", "alpha_svrg", "labelled_svrg")
+    arms = ("soft_distill", "ppi", *SNAPSHOT_ARMS)
     fig, axes = plt.subplots(2, 2, figsize=(10, 6.5))
     for row, (scen, title) in enumerate(SCEN.items()):
         d = curves[curves.scenario == scen]
@@ -94,14 +94,13 @@ def fig_snapshot_curves(curves):
             ax.set_xlabel(xlabel)
             ax.set_ylabel("Test accuracy (%)")
             ax.set_title(f"{title}: accuracy vs {'updates' if col == 0 else 'compute'}")
-            lo = d[d.arm.isin(("ppi", "soft_distill"))].groupby(["arm", "updates"]).accuracy_pct.mean().min()
-            ax.set_ylim(lo - 4, None)
+            # Do not crop poorly performing snapshot trajectories.
     axes[0, 0].legend(ncol=2, fontsize=7)
-    save(fig, "fig3_snapshot_arms_accuracy")
+    save(fig, "supplement/s2_snapshot_curves")
 
 
 def fig_paired(paired):
-    arms = ("gyx_standard", "gyx_light", "svrg_pool", "alpha_svrg", "labelled_svrg", "ppi_w05", "ppi_strat", "brier_ppi")
+    arms = ("soft_distill", *SNAPSHOT_ARMS)
     fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
     for ax, (scen, title) in zip(axes, SCEN.items()):
         d = paired[(paired.scenario == scen) & (paired.control == "ppi") & (paired.metric == "accuracy_pct") & (paired.horizon == 500)]
@@ -117,10 +116,10 @@ def fig_paired(paired):
         ax.axvline(0, color="black", lw=0.8)
         ax.set_yticks(range(len(arms)))
         ax.set_yticklabels([NAME[a] for a in arms])
-        ax.set_xlabel("Accuracy minus bounded PPI at 500 updates (pp, 95% CI)")
+        ax.set_xlabel("Accuracy difference from matched bounded PPI (pp, 95% CI)")
         ax.set_title(title)
-    fig.suptitle("Difference from bounded PPI over 20 masks (filled circle: same updates, open square: same compute)", y=1.02)
-    save(fig, "fig4_paired_vs_bounded_ppi")
+    fig.suptitle("500 updates per method, 20 masks (circle: same updates; square: matched gradients)", y=1.02)
+    save(fig, "fig2_snapshot_comparison")
 
 
 def fig_noise(noise):
@@ -143,7 +142,7 @@ def fig_noise(noise):
     ax.set_ylabel("Gradient tr Cov / PPI")
     ax.legend(fontsize=6.5, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.22))
     ax.set_title("Gradient noise of snapshot estimators relative to bounded PPI")
-    save(fig, "fig5_snapshot_noise_reduction")
+    save(fig, "supplement/s3_gradient_noise")
 
 
 def fig_convex(conv):
@@ -162,8 +161,8 @@ def fig_convex(conv):
     for ax in axes[1]:
         ax.set_xlabel("Effective passes (snapshot cost included)")
     axes[0, 0].legend()
-    fig.suptitle("Convex PPI (logistic regression): only SVRG reaches the PPI estimator within the budget")
-    save(fig, "fig6_convex_convergence")
+    fig.suptitle("Convex PPI (logistic regression): SVRG reaches the target precision within the tested budget")
+    save(fig, "fig3_convex_convergence")
 
 
 def fig_coverage(cov):
@@ -180,7 +179,7 @@ def fig_coverage(cov):
         ax.set_title(f"{title}: CI coverage (nominal 95%)")
     axes[0].set_ylabel("Coverage (%)")
     axes[0].legend(fontsize=7)
-    save(fig, "fig7_convex_ci_coverage")
+    save(fig, "supplement/s4_ci_coverage")
 
 
 def fig_methods(methods):
@@ -202,7 +201,7 @@ def fig_methods(methods):
         ax.set_ylim(lo - 2, None)
     axes[0].legend(fontsize=7)
     fig.suptitle("Logistic regression, exact solutions")
-    save(fig, "fig8_convex_methods")
+    save(fig, "fig4_accuracy_recall")
 
 
 def fmt(r):
@@ -214,7 +213,9 @@ def summary():
     p = C.RESULTS_DIR / "mlp" / "paired.csv"
     if p.is_file():
         paired = pd.read_csv(p)
+        paired = paired[paired.arm.isin(ARMS)]
         curves = pd.read_csv(C.RESULTS_DIR / "mlp" / "curves.csv")
+        curves = curves[curves.arm.isin(ARMS)]
         lines.append("\n## MLP: mean test accuracy (%) by updates\n\n")
         t = curves[curves.updates.isin((200, 350, 500, 1000))].pivot_table(index="arm", columns=["scenario", "updates"], values="accuracy_pct")
         lines.append(t.round(2).to_markdown() + "\n")
