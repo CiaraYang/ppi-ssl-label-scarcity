@@ -33,5 +33,14 @@
     117,
     118,
     119
+  ],
+  "arms": [
+    "soft_distill",
+    "ppi_unbounded",
+    "ppi",
+    "snapshot_standard",
+    "snapshot_light",
+    "svrg_pool",
+    "labelled_svrg"
   ]
 }
