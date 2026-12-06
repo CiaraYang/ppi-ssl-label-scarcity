@@ -2,10 +2,23 @@
   "learning_rate_multipliers": {
     "soft_distill": 16,
     "ppi": 16,
-    "ppi_unbounded": 1
+    "ppi_unbounded": 1,
+    "snapshot_standard": 2,
+    "snapshot_light": 2,
+    "svrg_pool": 8,
+    "labelled_svrg": 8
   },
   "base_lr": 0.0003,
   "kl_cap": 1.0,
+  "arms": [
+    "soft_distill",
+    "ppi_unbounded",
+    "ppi",
+    "snapshot_standard",
+    "snapshot_light",
+    "svrg_pool",
+    "labelled_svrg"
+  ],
   "refresh": 11,
   "horizons": [
     200,
@@ -33,14 +46,5 @@
     117,
     118,
     119
-  ],
-  "arms": [
-    "soft_distill",
-    "ppi_unbounded",
-    "ppi",
-    "snapshot_standard",
-    "snapshot_light",
-    "svrg_pool",
-    "labelled_svrg"
   ]
 }

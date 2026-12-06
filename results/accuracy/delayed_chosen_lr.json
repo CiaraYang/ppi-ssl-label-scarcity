@@ -1,0 +1,20 @@
+{
+  "rule": "max mean validation accuracy at 200/350/500 updates, both scenarios, dev masks",
+  "start": 100,
+  "chosen": {
+    "ppi": 16,
+    "snapshot_standard": 2,
+    "snapshot_light": 2
+  },
+  "score": {
+    "ppi@2": 91.7853234608968,
+    "ppi@8": 92.43117809295654,
+    "ppi@16": 92.7472152709961,
+    "snapshot_light@2": 91.48529688517253,
+    "snapshot_light@8": 89.93331050872803,
+    "snapshot_light@16": 88.01522763570149,
+    "snapshot_standard@2": 91.3256368637085,
+    "snapshot_standard@8": 91.0081558227539,
+    "snapshot_standard@16": 88.08049074808757
+  }
+}

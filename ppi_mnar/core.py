@@ -83,6 +83,31 @@ def save_json(path, obj):
     path.write_text(json.dumps(obj, indent=2, allow_nan=False), encoding="utf-8")
 
 
+def split_settings():
+    """Settings that define every mask, teacher and soft label; part of every cache fingerprint."""
+    return {"label_budget": LABEL_BUDGET, "val_fraction": VAL_FRACTION, "mnar_ratio": MNAR_RATIO, "folds": FOLDS,
+            "fold_seed": FOLD_SEED, "teacher": TEACHER, "temperature": TEMPERATURE}
+
+
+def cache_fresh(path, config):
+    """True if the cached result at path was produced under config (job arguments + settings).
+
+    The fingerprint lives next to the result as <name>.config.json. Caches written before fingerprints existed have
+    no sidecar; they are adopted once (the sidecar is written with the current config) and checked from then on."""
+    side = path.with_name(path.stem + ".config.json")
+    fp = hashlib.sha256(json.dumps(config, sort_keys=True, default=str).encode()).hexdigest()
+    if not side.is_file():
+        side.write_text(json.dumps({"sha256": fp, "config": config, "adopted_legacy": True}, indent=1, default=str), encoding="utf-8")
+        return True
+    return json.loads(side.read_text(encoding="utf-8"))["sha256"] == fp
+
+
+def mark_cache(path, config):
+    side = path.with_name(path.stem + ".config.json")
+    fp = hashlib.sha256(json.dumps(config, sort_keys=True, default=str).encode()).hexdigest()
+    side.write_text(json.dumps({"sha256": fp, "config": config}, indent=1, default=str), encoding="utf-8")
+
+
 def configure_threads(threads=1):
     torch.set_num_threads(threads)
     torch.use_deterministic_algorithms(True)

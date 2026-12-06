@@ -1,4 +1,15 @@
-"""Figures (figures/*.png, *.pdf) and the summary tables (results/summary.md) from results/."""
+"""Figures from results/all_runs.csv and the tuning JSON/CSV files (no experiment numbers are typed in here).
+
+Main
+    fig1_equal_budget      forest plot, equal gradient budget: MLP snapshot minus bounded PPI; logistic SVRG minus
+                           Adam and minus averaged SGD (fixed opponents, not a best-of chosen on test)
+    fig2_budget_curves     test accuracy vs gradient budget: MLP severe MNAR, MLP MCAR, logistic severe MNAR lambda 0.5
+    fig3_precision_vs_acc  logistic: objective suboptimality vs test accuracy along each solver's trajectory
+Supplement
+    s1_ppi_stability       original vs bounded PPI vs soft distillation along MLP training (severe MNAR)
+    s2_learning_rates      validation accuracy over each learning-rate grid (development masks), chosen values marked
+    s3_delayed_snapshot    delayed-start snapshot minus delayed bounded PPI at equal gradients
+"""
 
 from __future__ import annotations
 
@@ -12,276 +23,256 @@ import numpy as np
 import pandas as pd
 
 from ppi_mnar import core as C
-from ppi_mnar.mlp import ARMS, SNAPSHOT_ARMS
+from ppi_mnar import runs as RU
 
 FIG = C.ROOT / "figures"
 SCEN = {"mnar_severe": "Severe MNAR", "mcar": "MCAR"}
 # fixed categorical order (Okabe-Ito); colour follows the method, never its rank
-COLOR = {"soft_distill": "#0072B2", "ppi": "#D55E00", "ppi_unbounded": "#999999",
-         "snapshot_standard": "#56B4E9", "snapshot_light": "#B59B00",
-         "svrg_pool": "#000000", "labelled_svrg": "#7F3C8D",
-         "sgd_const": "#999999", "sgd_decay": "#E69F00", "adam": "#0072B2", "svrg": "#D55E00", "exact": "#000000"}
+COLOR = {"soft_distill": "#009E73", "ppi": "#000000", "ppi_unbounded": "#999999",
+         "snapshot_standard": "#0072B2", "snapshot_light": "#E69F00",
+         "sgd_const": "#999999", "sgd_decay": "#E69F00", "adam": "#0072B2", "svrg": "#D55E00", "sgd_avg": "#009E73",
+         "exact": "#000000", "soft_distill_exact": "#CC79A7"}
 NAME = {"soft_distill": "Soft distillation", "ppi": "Bounded PPI", "ppi_unbounded": "Original PPI (unbounded)",
         "snapshot_standard": "Snapshot (standard)", "snapshot_light": "Snapshot (light)",
         "svrg_pool": "SVRG on pool term", "labelled_svrg": "SVRG on labelled term",
-        "sgd_const": "SGD (constant lr)", "sgd_decay": "SGD (1/t decay)", "adam": "Adam", "svrg": "SVRG", "exact": "Exact solution"}
+        "sgd_const": "SGD (constant lr)", "sgd_decay": "SGD (1/t decay)", "adam": "Adam", "svrg": "SVRG",
+        "sgd_avg": "Averaged SGD", "exact": "Exact PPI solution", "soft_distill_exact": "Exact soft distillation"}
+MARKER = {"svrg": "o", "adam": "s", "sgd_avg": "^", "sgd_decay": "D", "sgd_const": "v",
+          "snapshot_standard": "o", "snapshot_light": "s"}
+CURVE_SOLVERS = ("adam", "sgd_avg", "sgd_decay", "svrg")     # constant-step SGD: tables only (far below the others)
+OPPONENTS = ("adam", "sgd_avg")                              # fixed logistic opponents in Figure 1
+MLP_HORIZON = 500
+LOGISTIC_BUDGETS = (20.0, 50.0)
 plt.rcParams.update({"figure.dpi": 150, "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True,
                      "grid.alpha": 0.25, "lines.linewidth": 1.8, "font.size": 9, "legend.frameon": False})
 
 
 def save(fig, name):
     (FIG / name).parent.mkdir(parents=True, exist_ok=True)
-    fig.tight_layout()
     for ext in ("png", "pdf"):
         fig.savefig(FIG / f"{name}.{ext}", bbox_inches="tight")
     plt.close(fig)
 
 
-def mean_curve(d, x, y):
-    """Average over masks at each update on the common evaluation grid; x is the mean of column x at that update
-    (compute differs slightly between masks because the labelled count does)."""
-    d = d[d.updates % 25 == 0]
-    g = d.groupby("updates")
-    m, s, n = g[y].mean(), g[y].std(), g[y].count()
-    return g[x].mean().values, m.values, 1.96 * (s / np.sqrt(n)).values
+def ci(ax, pos, r, color, marker, horizontal=True, **kw):
+    err = [[r.mean_delta - r.ci95_low], [r.ci95_high - r.mean_delta]]
+    if horizontal:
+        ax.errorbar(r.mean_delta, pos, xerr=err, fmt=marker, color=color, capsize=3, **kw)
+    else:
+        ax.errorbar(pos, r.mean_delta, yerr=err, fmt=marker, color=color, capsize=3, **kw)
 
 
-def fig_lr(tune):
-    fig, axes = plt.subplots(1, 2, figsize=(8, 3), sharey=False)
-    for ax, (scen, title) in zip(axes, SCEN.items()):
-        d = tune[(tune.scenario == scen) & (tune.updates == 1000)]
-        for arm in ("soft_distill", "ppi", "ppi_unbounded"):
-            g = d[d.arm == arm].groupby("lr_mult").accuracy_pct.mean()
-            ax.plot(g.index, g.values, marker="o", color=COLOR[arm], label=NAME[arm])
-        ax.set_xscale("log", base=2)
-        ax.set_xlabel("Adam learning rate (x 3e-4)")
-        ax.set_title(f"{title}: test accuracy after 1,000 updates")
-    axes[0].set_ylabel("Test accuracy (%)")
-    axes[0].legend()
-    save(fig, "supplement/s1_learning_rate")
+def masks(runs, experiment_id):
+    s = sorted(runs[runs.experiment_id == experiment_id].seed.unique())
+    return f"masks {s[0]}-{s[-1]}, n = {len(s)}"
 
 
-def fig_mechanism(curves):
-    fig, axes = plt.subplots(1, 3, figsize=(11, 3))
-    d = curves[curves.scenario == "mnar_severe"]
+# ----------------------------------------------------------------------------- main figures
+
+def fig1_equal_budget(runs):
+    mlp = [(s, a) for s in SCEN for a in ("snapshot_standard", "snapshot_light")]
+    lin = [(lam, b, o) for lam in (0.5, 1.0) for b in LOGISTIC_BUDGETS for o in OPPONENTS]
+    fig, axes = plt.subplots(2, 1, figsize=(7.6, 6.4), gridspec_kw={"height_ratios": [len(mlp), len(lin)]})
+    ax, labels = axes[0], []
+    for i, (scen, arm) in enumerate(mlp):
+        r = RU.paired(runs, "mlp_study", arm, "ppi", (MLP_HORIZON,), "same_budget", by=("scenario",))
+        ci(ax, -i, r[r.scenario == scen].iloc[0], COLOR[arm], MARKER[arm])
+        labels.append(f"{NAME[arm]} - bounded PPI | {SCEN[scen]}")
+    ax.set_yticks(-np.arange(len(mlp)), labels)
+    ax.set_title(f"MLP ({masks(runs, 'mlp_study')}): budget = what the snapshot spends in {MLP_HORIZON} updates;\n"
+                 "bounded PPI evaluated at floor(that budget / 512) updates", fontsize=9, loc="left")
+    ax, labels = axes[1], []
+    sub = runs[runs.scenario == "mnar_severe"]
+    for i, (lam, b, opp) in enumerate(lin):
+        r = RU.paired(sub, "convex_accuracy", "svrg", opp, (b,), "same_budget")
+        ci(ax, -i, r[r.lam == lam].iloc[0], COLOR[opp], MARKER[opp])
+        labels.append(f"SVRG - {NAME[opp]} | lambda {lam:g}, {b:g} passes")
+    ax.set_yticks(-np.arange(len(lin)), labels)
+    for k in range(1, len(lin) // len(OPPONENTS)):
+        ax.axhline(-k * len(OPPONENTS) + 0.5, color="#cccccc", lw=0.6)
+    ax.set_title(f"Logistic PPI, severe MNAR (confirmation {masks(runs, 'convex_accuracy')}): same effective passes,\n"
+                 "SVRG snapshot cost included. SVRG vs Adam also changes the update rule, not only the snapshot",
+                 fontsize=9, loc="left")
+    for ax in axes:
+        ax.axvline(0, color="#555555", lw=1, ls="--")
+        ax.grid(axis="y", visible=False)
+        ax.set_xlabel("Test accuracy difference (pp); > 0 favours the snapshot method")
+    fig.suptitle("Equal gradient budget: paired mean difference and 95% t interval\n"
+                 "(per-comparison intervals, no multiplicity correction)", fontsize=10)
+    fig.tight_layout()
+    save(fig, "fig1_equal_budget")
+
+
+def fig2_budget_curves(runs, lam=0.5, ylow=72.0):
+    fig, axes = plt.subplots(1, 3, figsize=(12.5, 3.8))
+    m = runs[(runs.experiment_id == "mlp_study") & (runs.updates % 25 == 0)]
+    for ax, scen in zip(axes[:2], SCEN):
+        for arm in ("soft_distill", "ppi", "snapshot_standard", "snapshot_light"):
+            g = m[(m.scenario == scen) & (m.method == arm)].groupby("updates")
+            ax.plot(g.budget.mean() / 1e3, g.accuracy_pct.mean(), color=COLOR[arm], label=NAME[arm],
+                    lw=2.2 if arm == "ppi" else 1.4, ls="--" if arm == "soft_distill" else "-")
+        ax.set_xlabel("Per-image gradients (thousands)")
+        ax.set_title(f"MLP, {SCEN[scen]} ({masks(runs, 'mlp_study')})", fontsize=9)
+        ax.set_ylim(80, None)
+    axes[0].set_ylabel("Test accuracy (%), mean over masks")
+    axes[1].legend(fontsize=7, loc="lower right")
+    ax = axes[2]
+    c = runs[(runs.experiment_id == "convex_accuracy") & (runs.scenario == "mnar_severe") & (runs.lam == lam)]
+    for solver in CURVE_SOLVERS:
+        g = c[c.method == solver].groupby("budget").accuracy_pct.mean()
+        ax.plot(g.index, g.clip(lower=ylow + 0.3).values, marker=MARKER[solver], ms=3.5, color=COLOR[solver],
+                label=NAME[solver], lw=2.2 if solver == "svrg" else 1.3)
+        for b, v in g[g < ylow].items():
+            ax.plot([b], [ylow + 0.3], marker="v", ms=7, color=COLOR[solver], ls="none")
+            ax.annotate(f"off scale: {v:.1f}% at {b:g} pass", (b, ylow + 0.3), textcoords="offset points",
+                        xytext=(9, 0), fontsize=7, color=COLOR[solver], va="center")
+    ax.axhline(c[c.method == "exact"].accuracy_pct.mean(), color=COLOR["exact"], ls="--", lw=1.1, label=NAME["exact"])
+    ref = runs[(runs.experiment_id == "convex_reference") & (runs.scenario == "mnar_severe")]
+    if len(ref):
+        ax.axhline(ref.accuracy_pct.mean(), color=COLOR["soft_distill_exact"], ls=":", lw=1.6,
+                   label=NAME["soft_distill_exact"] + "\n(other objective, fully optimised)")
+    ax.set_ylim(ylow, None)
+    ax.set_xscale("log")
+    ax.set_xticks(sorted(c.budget.dropna().unique()))
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FormatStrFormatter("%g"))
+    ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    ax.set_xlabel("Effective passes (SVRG snapshot cost included), log scale")
+    ax.set_title(f"Logistic PPI lambda {lam:g}, severe MNAR\n(confirmation {masks(runs, 'convex_accuracy')})", fontsize=9)
+    ax.legend(fontsize=6.5, loc="center right")
+    fig.suptitle("Test accuracy against gradient budget", fontsize=10)
+    fig.tight_layout()
+    save(fig, "fig2_budget_curves")
+
+
+def fig3_precision_vs_acc(runs, floor=1e-6):
+    base = runs[(runs.experiment_id == "convex_accuracy") & (runs.scenario == "mnar_severe")]
+    c = base[base.method.isin(CURVE_SOLVERS) & (base.budget >= 2)]   # at 1 pass SVRG has only paid for its first snapshot
+    lams = sorted(c.lam.unique())
+    fig, axes = plt.subplots(1, len(lams), figsize=(9.6, 3.8), sharey=True)
+    for ax, lam in zip(axes, lams):
+        g = c[c.lam == lam].assign(ls=lambda x: np.log10(x.suboptimality.clip(lower=floor)))
+        for solver in CURVE_SOLVERS:
+            t = g[g.method == solver].groupby("budget").agg(x=("ls", "mean"), y=("accuracy_pct", "mean"))
+            ax.plot(10 ** t.x, t.y, marker=MARKER[solver], ms=3.5, color=COLOR[solver], label=NAME[solver],
+                    lw=2.0 if solver == "svrg" else 1.3)
+            for b in (2.0, 50.0):
+                ax.annotate(f"{b:g}p", (10 ** t.x[b], t.y[b]), textcoords="offset points", xytext=(3, 3), fontsize=6.5,
+                            color=COLOR[solver])
+        ax.axhline(base[(base.lam == lam) & (base.method == "exact")].accuracy_pct.mean(), color=COLOR["exact"],
+                   ls="--", lw=1, label=NAME["exact"])
+        ax.set_xscale("log")
+        ax.invert_xaxis()
+        ax.set_xlabel(f"Objective suboptimality (geometric mean over masks; floor {floor:g})\n<- less precise    more precise ->")
+        ax.set_title(f"lambda = {lam:g}")
+    axes[0].set_ylabel("Test accuracy (%), mean over masks")
+    h, l = axes[0].get_legend_handles_labels()
+    fig.suptitle(f"Logistic PPI, severe MNAR (confirmation {masks(runs, 'convex_accuracy')}): does a more precise optimum "
+                 "predict better?\nEach line is one solver from 2 to 50 passes (p = passes); observed association, "
+                 "not a causal test", fontsize=9.5)
+    fig.tight_layout()
+    fig.legend(h, l, loc="upper center", ncol=len(l), bbox_to_anchor=(0.5, 0.0), frameon=False, fontsize=8)
+    save(fig, "fig3_precision_vs_acc")
+
+
+# ----------------------------------------------------------------------------- supplementary figures
+
+def s1_ppi_stability(runs):
+    d = runs[(runs.experiment_id == "mlp_study") & (runs.scenario == "mnar_severe") & (runs.updates % 25 == 0)]
+    curves = pd.read_csv(C.RESULTS_DIR / "mlp" / "curves.csv")      # logit norm is an MLP-only diagnostic column
+    curves = curves[(curves.scenario == "mnar_severe") & (curves.updates % 25 == 0)]
+    lrs = d.groupby("method").lr.first()
+    fig, axes = plt.subplots(1, 2, figsize=(8.4, 3.2))
     for arm in ("soft_distill", "ppi_unbounded", "ppi"):
-        a = d[d.arm == arm]
-        for ax, col, label in zip(axes, ("accuracy_pct", "logit_norm_labelled", "p_teacher_class_on_teacher_wrong_0_4"),
-                                  ("Test accuracy (%)", "Mean logit norm on labelled images",
-                                   "P(teacher's class)\non teacher-wrong 0-4 labels")):
-            x, m, h = mean_curve(a, "updates", col)
-            ax.plot(x, m, color=COLOR[arm], label=NAME[arm])
-            ax.fill_between(x, m - h, m + h, color=COLOR[arm], alpha=0.15, lw=0)
+        for ax, (src, col, label) in zip(axes, ((d[d.method == arm], "accuracy_pct", "Test accuracy (%)"),
+                                                (curves[curves.arm == arm], "logit_norm_labelled", "Mean logit norm on labelled images"))):
+            g = src.groupby("updates")[col]
+            m, h = g.mean(), 1.96 * g.std() / np.sqrt(g.count())
+            ax.plot(m.index, m, color=COLOR[arm], label=f"{NAME[arm]} ({lrs[arm]:g}x lr)")
+            ax.fill_between(m.index, m - h, m + h, color=COLOR[arm], alpha=0.15, lw=0)
             ax.set_ylabel(label)
             ax.set_xlabel("Updates")
-    axes[2].set_yscale("log")
-    axes[0].legend()
-    fig.suptitle("Severe MNAR: the unbounded PPI rectifier pushes the student away from the teacher on labelled images", y=1.04)
-    save(fig, "fig1_ppi_stability")
-
-
-def fig_snapshot_curves(curves):
-    arms = ("soft_distill", "ppi", *SNAPSHOT_ARMS)
-    fig, axes = plt.subplots(2, 2, figsize=(10, 6.5))
-    for row, (scen, title) in enumerate(SCEN.items()):
-        d = curves[curves.scenario == scen]
-        for col, (xcol, xlabel) in enumerate((("updates", "Updates"), ("gradient_examples", "Per-image gradients (millions)"))):
-            ax = axes[row, col]
-            for arm in arms:
-                a = d[d.arm == arm]
-                x, m, _ = mean_curve(a, xcol, "accuracy_pct")
-                ax.plot(x / (1e6 if col else 1), m, color=COLOR[arm], label=NAME[arm], lw=2.4 if arm == "ppi" else 1.4)
-            ax.set_xlabel(xlabel)
-            ax.set_ylabel("Test accuracy (%)")
-            ax.set_title(f"{title}: accuracy vs {'updates' if col == 0 else 'compute'}")
-            # Do not crop poorly performing snapshot trajectories.
-    axes[0, 0].legend(ncol=2, fontsize=7)
-    save(fig, "supplement/s2_snapshot_curves")
-
-
-def fig_paired(paired):
-    arms = ("soft_distill", *SNAPSHOT_ARMS)
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
-    for ax, (scen, title) in zip(axes, SCEN.items()):
-        d = paired[(paired.scenario == scen) & (paired.control == "ppi") & (paired.metric == "accuracy_pct") & (paired.horizon == 500)]
-        for i, arm in enumerate(arms):
-            for j, cond in enumerate(("same_updates", "same_budget")):
-                r = d[(d.arm == arm) & (d.condition == cond)]
-                if r.empty:
-                    continue
-                r = r.iloc[0]
-                y = i + (0.18 if j else -0.18)
-                ax.errorbar(r.mean_delta, y, xerr=[[r.mean_delta - r.ci95_low], [r.ci95_high - r.mean_delta]],
-                            fmt="o" if j == 0 else "s", color=COLOR[arm], mfc="white" if j else COLOR[arm], capsize=2)
-        ax.axvline(0, color="black", lw=0.8)
-        ax.set_yticks(range(len(arms)))
-        ax.set_yticklabels([NAME[a] for a in arms])
-        ax.set_xlabel("Accuracy difference from matched bounded PPI (pp, 95% CI)")
-        ax.set_title(title)
-    fig.suptitle("500 updates per method, 20 masks (circle: same updates; square: matched gradients)", y=1.02)
-    save(fig, "fig2_snapshot_comparison")
-
-
-def fig_noise(noise):
-    fig, ax = plt.subplots(figsize=(6, 3))
-    est = ("pool_svrg", "labelled_svrg", "both")
-    labels = {"pool_svrg": "Snapshot on pool term", "labelled_svrg": "Snapshot on labelled term", "both": "Both"}
-    colors = {"pool_svrg": "#000000", "labelled_svrg": "#7F3C8D", "both": "#D55E00"}
-    steps = sorted(noise.updates.unique())
-    width = 0.13
-    for k, (scen, title) in enumerate(SCEN.items()):
-        for i, e in enumerate(est):
-            g = noise[(noise.scenario == scen) & (noise.estimator == e)].groupby("updates").ratio_to_ppi.mean()
-            xs = np.arange(len(steps)) + (k * 3 + i - 2.5) * width
-            ax.bar(xs, g.reindex(steps).values, width, color=colors[e], alpha=1.0 if k == 0 else 0.45,
-                   label=f"{labels[e]} ({title})")
-    ax.axhline(1, color="black", lw=0.8)
-    ax.set_xticks(range(len(steps)))
-    ax.set_xticklabels([f"{s}" for s in steps])
-    ax.set_xlabel("Updates (bounded PPI trajectory)")
-    ax.set_ylabel("Gradient tr Cov / PPI")
-    ax.legend(fontsize=6.5, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.22))
-    ax.set_title("Gradient noise of snapshot estimators relative to bounded PPI")
-    save(fig, "supplement/s3_gradient_noise")
-
-
-def fig_convex(conv):
-    fig, axes = plt.subplots(2, 2, figsize=(9, 6), sharex=True)
-    for row, lam in enumerate((1.0, 0.5)):
-        for col, (scen, title) in enumerate(SCEN.items()):
-            ax = axes[row, col]
-            d = conv[(conv.scenario == scen) & (conv.lam == lam)]
-            for solver in ("sgd_const", "sgd_decay", "adam", "svrg"):
-                g = d[d.solver == solver].groupby("passes").max_err_over_se.median()
-                ax.plot(g.index, g.clip(lower=1e-4).values, color=COLOR[solver], label=NAME[solver])
-            ax.axhline(0.1, color="black", lw=0.8, ls="--")
-            ax.set_yscale("log")
-            ax.set_title(f"{title}, lambda = {lam:g}")
-            ax.set_ylabel("Distance to exact PPI solution (SE units)")
-    for ax in axes[1]:
-        ax.set_xlabel("Effective passes (snapshot cost included)")
-    axes[0, 0].legend()
-    fig.suptitle("Convex PPI (logistic regression): SVRG reaches the target precision within the tested budget")
-    save(fig, "fig3_convex_convergence")
-
-
-def fig_coverage(cov):
-    fig, axes = plt.subplots(1, 2, figsize=(9, 3.2), sharey=True)
-    for ax, (scen, title) in zip(axes, SCEN.items()):
-        d = cov[cov.scenario == scen]
-        exact = 100 * d[d.estimator == "exact"].coverage.mean()
-        for i, solver in enumerate(("sgd_const", "adam", "svrg")):
-            g = d[d.estimator == solver].groupby("passes").coverage.mean() * 100
-            ax.plot(g.index, g.values, marker="o", color=COLOR[solver], label=NAME[solver])
-        ax.axhline(exact, color="black", lw=1, label=f"Exact PPI solution ({exact:.1f}%)")
-        ax.axhline(95, color="black", lw=0.6, ls=":")
-        ax.set_xlabel("Effective passes")
-        ax.set_title(f"{title}: CI coverage (nominal 95%)")
-    axes[0].set_ylabel("Coverage (%)")
     axes[0].legend(fontsize=7)
-    save(fig, "supplement/s4_ci_coverage")
+    fig.suptitle(f"MLP, severe MNAR: original PPI is tuned to a {lrs['ppi'] / lrs['ppi_unbounded']:g}x smaller learning "
+                 "rate than bounded PPI and still inflates labelled logits", fontsize=9.5)
+    fig.tight_layout()
+    save(fig, "supplement/s1_ppi_stability")
 
 
-def fig_methods(methods):
-    names = ("labelled_only", "soft_distill", "ppi_lam05", "ppi_lam1")
-    label = {"labelled_only": "Labelled only", "soft_distill": "Soft distillation", "ppi_lam05": "PPI, lambda 0.5", "ppi_lam1": "PPI, lambda 1"}
-    color = {"labelled_only": "#999999", "soft_distill": "#0072B2", "ppi_lam05": "#E69F00", "ppi_lam1": "#D55E00"}
-    fig, axes = plt.subplots(1, 2, figsize=(9, 3.2))
-    for ax, metric, title in zip(axes, ("accuracy_pct", "low_group_recall_pct"), ("Test accuracy (%)", "Recall on digits 0-4 (%)")):
-        for k, (scen, sname) in enumerate(SCEN.items()):
-            d = methods[methods.scenario == scen]
-            for i, nm in enumerate(names):
-                v = d[f"{nm}_{metric}"]
-                ax.bar(k + (i - 1.5) * 0.2, v.mean(), 0.18, yerr=1.96 * v.std() / np.sqrt(len(v)), color=color[nm],
-                       label=label[nm] if k == 0 else None, capsize=2)
-        ax.set_xticks([0, 1])
-        ax.set_xticklabels(list(SCEN.values()))
-        ax.set_title(title)
-        lo = min(methods[[f"{n}_{metric}" for n in names]].min())
-        ax.set_ylim(lo - 2, None)
-    axes[0].legend(fontsize=7)
-    fig.suptitle("Logistic regression, exact solutions")
-    save(fig, "fig4_accuracy_recall")
+def s2_learning_rates():
+    R = C.RESULTS_DIR
+    fig, axes = plt.subplots(1, 3, figsize=(12.5, 3.5))
+    t = json.loads((R / "mlp_tune" / "chosen_lr.json").read_text(encoding="utf-8"))
+    sc = pd.DataFrame([{"arm": k.split("@")[0], "lr": int(k.split("@")[1]), "v": v} for k, v in t["score"].items()])
+    ax = axes[0]
+    for arm in ("soft_distill", "ppi_unbounded", "ppi", "snapshot_standard", "snapshot_light"):
+        g = sc[sc.arm == arm].sort_values("lr")
+        ax.plot(g.lr, g.v, marker="o", ms=3, color=COLOR[arm], label=NAME[arm])
+        ax.plot([t["chosen"][arm]], g[g.lr == t["chosen"][arm]].v, marker="*", ms=12, color=COLOR[arm], ls="none")
+    ax.set_xscale("log", base=2)
+    ax.set_xlabel("Adam learning rate (multiple of 3e-4)")
+    ax.set_ylabel("Mean validation accuracy (%)")
+    ax.set_title("MLP\n(dev masks; updates 200/350/500, both scenarios)", fontsize=9)
+    ax.legend(fontsize=6.5)
+    a = json.loads((R / "accuracy" / "convex_chosen_lr.json").read_text(encoding="utf-8"))
+    cs = pd.DataFrame([dict(zip(("lam", "scenario", "solver", "lr"), k.split("|")), v=v) for k, v in a["score"].items()])
+    cs["lr"] = cs.lr.astype(float)
+    edge = R / "accuracy" / "convex_edge_check.csv"
+    ext = pd.read_csv(edge) if edge.is_file() else None
+    for ax, lam in zip(axes[1:], ("0.5", "1")):
+        for solver in ("sgd_const", "sgd_decay", "adam", "sgd_avg", "svrg"):
+            g = cs[(cs.lam == lam) & (cs.scenario == "mnar_severe") & (cs.solver == solver)].sort_values("lr")
+            ax.plot(g.lr, g.v, marker="o", ms=3, color=COLOR[solver], label=NAME[solver])
+            ch = a["chosen"][lam]["mnar_severe"][solver]
+            ax.plot([ch], g[g.lr == ch].v, marker="*", ms=12, color=COLOR[solver], ls="none")
+            if ext is not None:
+                e = ext[(ext.lam == float(lam)) & (ext.solver == solver) & ext.extension.astype(bool)].sort_values("lr")
+                if len(e):
+                    e = pd.concat([e, g.head(1).rename(columns={"v": "validation_accuracy_pct"})])
+                    ax.plot(e.lr, e.validation_accuracy_pct, marker="o", ms=5, mfc="white", color=COLOR[solver], ls=":")
+        ax.set_xscale("log")
+        ax.set_xlabel("Learning rate")
+        ax.set_title(f"Logistic PPI lambda {lam}, severe MNAR\n(dev masks; 5/10/20 passes)", fontsize=9)
+    axes[1].set_ylabel("Mean validation accuracy (%)")
+    axes[2].legend(fontsize=6.5)
+    note = ("\nHollow points: post-hoc check below the original grid, development masks only; chosen values unchanged."
+            if ext is not None else "")
+    fig.suptitle("Learning-rate selection by validation accuracy (stars = chosen value)." + note, fontsize=9)
+    fig.tight_layout()
+    save(fig, "supplement/s2_learning_rates")
 
 
-def fmt(r):
-    return f"{r.mean_delta:+.2f} [{r.ci95_low:+.2f}, {r.ci95_high:+.2f}] ({int(r.better)}/{int(r.n)})"
-
-
-def summary():
-    lines = ["# Summary tables\n", "Paired 95% t intervals over 20 masks; (k/20) = masks where the first method is higher.\n"]
-    p = C.RESULTS_DIR / "mlp" / "paired.csv"
-    if p.is_file():
-        paired = pd.read_csv(p)
-        paired = paired[paired.arm.isin(ARMS)]
-        curves = pd.read_csv(C.RESULTS_DIR / "mlp" / "curves.csv")
-        curves = curves[curves.arm.isin(ARMS)]
-        lines.append("\n## MLP: mean test accuracy (%) by updates\n\n")
-        t = curves[curves.updates.isin((200, 350, 500, 1000))].pivot_table(index="arm", columns=["scenario", "updates"], values="accuracy_pct")
-        lines.append(t.round(2).to_markdown() + "\n")
-        for control in ("ppi", "soft_distill"):
-            lines.append(f"\n## MLP: accuracy difference vs {NAME[control]} (pp)\n\n")
-            rows = []
-            for (scen, arm, cond), g in paired[(paired.control == control) & (paired.metric == "accuracy_pct")].groupby(["scenario", "arm", "condition"]):
-                rows.append({"setting": SCEN[scen], "method": NAME[arm], "comparison": cond.replace("_", " "),
-                             **{f"{h} updates": fmt(g[g.horizon == h].iloc[0]) for h in (200, 350, 500)}})
-            lines.append(pd.DataFrame(rows).to_markdown(index=False) + "\n")
-    p = C.RESULTS_DIR / "noise" / "probes.csv"
-    if p.is_file():
-        n = pd.read_csv(p)
-        lines.append("\n## Gradient noise: tr Cov relative to bounded PPI (mean over masks)\n\n")
-        lines.append(n[n.estimator != "ppi"].pivot_table(index=["scenario", "estimator"], columns="updates", values="ratio_to_ppi").round(2).to_markdown() + "\n")
-    p = C.RESULTS_DIR / "convex" / "convergence.csv"
-    if p.is_file():
-        conv = pd.read_csv(p)
-        lines.append("\n## Convex PPI: passes until within 0.1 SE of the exact solution (censored at 50)\n\n")
-        rows = []
-        for (scen, lam, solver), g in conv.groupby(["scenario", "lam", "solver"]):
-            hit = g[g.max_err_over_se <= 0.1].groupby("seed").passes.min().reindex(g.seed.unique())
-            rows.append({"setting": SCEN[scen], "lambda": lam, "solver": NAME[solver],
-                         "median passes": f"{hit.fillna(50).median():g}", "masks reaching": f"{int(hit.notna().sum())}/{g.seed.nunique()}"})
-        lines.append(pd.DataFrame(rows).to_markdown(index=False) + "\n")
-    p = C.RESULTS_DIR / "convex" / "coverage.csv"
-    if p.is_file():
-        cov = pd.read_csv(p)
-        lines.append("\n## Convex PPI: CI coverage (%)\n\n")
-        t = cov.assign(coverage=100 * cov.coverage).pivot_table(index=["estimator", "passes"], columns="scenario", values="coverage")
-        lines.append(t.round(1).to_markdown() + "\n")
-    p = C.RESULTS_DIR / "convex" / "methods.csv"
-    if p.is_file():
-        m = pd.read_csv(p)
-        lines.append("\n## Logistic regression, exact solutions (mean test metrics)\n\n")
-        cols = [c for c in m.columns if c.endswith("_pct")]
-        lines.append(m.groupby("scenario")[cols].mean().round(2).T.to_markdown() + "\n")
-        from ppi_mnar.core import paired_interval
-        rows = []
-        for scen in SCEN:
-            d = m[m.scenario == scen]
-            for nm in ("ppi_lam1", "ppi_lam05"):
-                for metric in ("accuracy_pct", "low_group_recall_pct"):
-                    r = paired_interval(d[f"{nm}_{metric}"] - d[f"soft_distill_{metric}"])
-                    rows.append({"setting": SCEN[scen], "method": nm, "metric": metric,
-                                 "minus soft distillation": f"{r['mean_delta']:+.2f} [{r['ci95_low']:+.2f}, {r['ci95_high']:+.2f}] ({r['better']}/{r['n']})"})
-        lines.append("\n" + pd.DataFrame(rows).to_markdown(index=False) + "\n")
-    (C.RESULTS_DIR / "summary.md").write_text("".join(lines), encoding="utf-8")
+def s3_delayed_snapshot(runs, hz=(200, 350, 500)):
+    fig, axes = plt.subplots(1, 2, figsize=(8.2, 3.3), sharey=True)
+    for ax, scen in zip(axes, SCEN):
+        for k, arm in enumerate(("snapshot_standard", "snapshot_light")):
+            r = RU.paired(runs, "mlp_delayed", arm, "ppi", hz, "same_budget", by=("scenario",))
+            r = r[r.scenario == scen].set_index("horizon")
+            for h in hz:
+                ci(ax, h + (k - 0.5) * 16, r.loc[h], COLOR[arm], MARKER[arm], horizontal=False,
+                   label=NAME[arm] if h == hz[0] else None)
+        ax.axhline(0, color="#555555", lw=1, ls="--")
+        ax.set_xticks(hz)
+        ax.set_xlim(hz[0] - 60, hz[-1] + 60)
+        ax.set_xlabel("Snapshot-branch total updates (budget = what it spends)")
+        ax.set_title(f"{SCEN[scen]}, equal gradient budget")
+        ax.grid(axis="x", visible=False)
+    axes[0].set_ylabel("Test accuracy minus bounded PPI (pp)")
+    axes[1].legend(loc="lower right", fontsize=8)
+    lr = runs[(runs.experiment_id == "mlp_delayed") & (runs.method == "ppi")].lr.iloc[0]
+    fig.suptitle(f"MLP, delayed snapshot: 100 shared bounded-PPI updates, then branch (control branch at {lr:g}x lr)\n"
+                 f"Paired mean difference and 95% t interval ({masks(runs, 'mlp_delayed')})", fontsize=9.5)
+    fig.tight_layout()
+    save(fig, "supplement/s3_delayed_snapshot")
 
 
 def run():
-    R = C.RESULTS_DIR
-    if (R / "mlp_tune" / "curves.csv").is_file():
-        fig_lr(pd.read_csv(R / "mlp_tune" / "curves.csv"))
-    if (R / "mlp" / "curves.csv").is_file():
-        curves = pd.read_csv(R / "mlp" / "curves.csv")
-        fig_mechanism(curves)
-        fig_snapshot_curves(curves)
-        fig_paired(pd.read_csv(R / "mlp" / "paired.csv"))
-    if (R / "noise" / "probes.csv").is_file():
-        fig_noise(pd.read_csv(R / "noise" / "probes.csv"))
-    if (R / "convex" / "convergence.csv").is_file():
-        fig_convex(pd.read_csv(R / "convex" / "convergence.csv"))
-    if (R / "convex" / "coverage.csv").is_file():
-        fig_coverage(pd.read_csv(R / "convex" / "coverage.csv"))
-    if (R / "convex" / "methods.csv").is_file():
-        fig_methods(pd.read_csv(R / "convex" / "methods.csv"))
-    summary()
-    print(f"Wrote figures to {FIG} and {R / 'summary.md'}", flush=True)
+    runs = RU.build()
+    fig1_equal_budget(runs)
+    fig2_budget_curves(runs)
+    fig3_precision_vs_acc(runs)
+    s1_ppi_stability(runs)
+    s2_learning_rates()
+    s3_delayed_snapshot(runs)
+    from ppi_mnar import tables
+    tables.run()
+    print(f"Wrote figures to {FIG} and tables to {C.RESULTS_DIR / 'summary.md'}", flush=True)
