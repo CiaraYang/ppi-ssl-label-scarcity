@@ -98,7 +98,10 @@ def probe_mask(scenario, seed, lr):
 def run(jobs_n=8):
     chosen = json.loads((C.RESULTS_DIR / "mlp_tune" / "chosen_lr.json").read_text(encoding="utf-8"))["chosen"]
     rows = [r for chunk in mlp.run_parallel(probe_mask, [(s, m) for s in C.SCENARIOS for m in C.STUDY_MASKS],
-                                            C.CACHE_DIR / "noise", jobs_n, (chosen["ppi"],)) for r in chunk]
+                                            C.CACHE_DIR / "noise", jobs_n,
+                                            lambda s, m, cached: None if cached else (chosen["ppi"],),
+                                            {"probe_steps": PROBE_STEPS, "age": AGE, "draws": DRAWS, "ppi_lr": chosen["ppi"]})
+            for r in chunk]
     out = C.RESULTS_DIR / "noise"
     out.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_csv(out / "probes.csv", index=False)

@@ -11,13 +11,15 @@
         "sgd_const": 0.01,
         "sgd_decay": 0.1,
         "adam": 0.001,
-        "svrg": 0.3
+        "svrg": 0.3,
+        "sgd_avg": 0.03
       },
       "mcar": {
         "sgd_const": 0.03,
         "sgd_decay": 0.1,
         "adam": 0.0003,
-        "svrg": 0.1
+        "svrg": 0.1,
+        "sgd_avg": 0.1
       }
     },
     "0.5": {
@@ -25,13 +27,15 @@
         "sgd_const": 0.01,
         "sgd_decay": 0.1,
         "adam": 0.001,
-        "svrg": 0.1
+        "svrg": 0.1,
+        "sgd_avg": 0.1
       },
       "mcar": {
         "sgd_const": 0.03,
         "sgd_decay": 0.1,
         "adam": 0.0003,
-        "svrg": 0.1
+        "svrg": 0.1,
+        "sgd_avg": 0.1
       }
     }
   },

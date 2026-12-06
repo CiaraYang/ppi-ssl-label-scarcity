@@ -34,9 +34,13 @@ EVAL_EVERY = 25
 LAST_UPDATE = 1000
 HORIZONS = (200, 350, 500)
 REFRESH = 11
-LR_GRID = (1, 2, 4, 8, 16)
-TUNE_ARMS = ("soft_distill", "ppi", "ppi_unbounded")
 SNAPSHOT_ARMS = ("snapshot_standard", "snapshot_light", "svrg_pool", "labelled_svrg")
+# Adam learning-rate multipliers of BASE_LR tried on the development masks; every arm except the original
+# (unbounded) PPI, which diverges above 1x, gets the same widened grid so that no arm is tuned more than another.
+LR_GRID = (1, 2, 4, 8, 16, 32, 64)
+TUNE_GRID = {"soft_distill": LR_GRID, "ppi": LR_GRID, "ppi_unbounded": (1, 2, 4, 8, 16),
+             **{arm: LR_GRID for arm in SNAPSHOT_ARMS}}
+TUNE_ARMS = tuple(TUNE_GRID)
 ARMS = ("soft_distill", "ppi_unbounded", "ppi", *SNAPSHOT_ARMS)
 CONTROLS = ("ppi", "soft_distill")
 SNAPSHOT_DESIGNS = {"snapshot_standard": (256, 1500), "snapshot_light": (160, 1050)}
@@ -53,6 +57,24 @@ def work_after(arm, step, n):
     if arm == "labelled_svrg":
         return 3 * C.BATCH * step + n * refreshes
     return 2 * C.BATCH * step
+
+
+def work_delayed(arm, step, n, start=0, refresh=REFRESH):
+    """Per-image gradients after step updates when bounded PPI runs for the first start updates and arm afterwards."""
+    if step <= start:
+        return 2 * C.BATCH * step
+    k = step - start
+    refreshes = (k - 1) // refresh + 1
+    if arm in SNAPSHOT_DESIGNS:
+        lab, anchor = SNAPSHOT_DESIGNS[arm]
+        tail = (C.BATCH + lab) * k + anchor * refreshes
+    elif arm == "svrg_pool":
+        tail = 3 * C.BATCH * k + POOL_ANCHOR * refreshes
+    elif arm == "labelled_svrg":
+        tail = 3 * C.BATCH * k + n * refreshes
+    else:
+        tail = 2 * C.BATCH * k
+    return 2 * C.BATCH * start + tail
 
 
 def grads(model, loss, retain=False):
@@ -85,8 +107,12 @@ def diagnostics(model, images, teacher, positions, labels):
             "p_teacher_class_on_teacher_wrong_0_4": float(p[wrong_minority].mean()) if wrong_minority.any() else float("nan")}
 
 
-def train(case, arm, lr, checkpoints, seed=None):
-    """Train one arm; return one row per checkpoint."""
+def train(case, arm, lr, checkpoints, seed=None, start=0, lr_after=None, refresh=REFRESH):
+    """Train one arm; return one row per checkpoint.
+
+    start > 0: bounded PPI at lr for the first start updates, then arm with the Adam learning rate set to lr_after
+    (model and Adam state carried over, beta keeps following the total update count, snapshots refreshed every
+    refresh updates counted from the switch). start = 0 is the original single-phase run."""
     if arm not in ARMS:
         raise ValueError(f"Unsupported MLP arm: {arm}")
     seed = case["seed"] if seed is None else seed
@@ -104,9 +130,15 @@ def train(case, arm, lr, checkpoints, seed=None):
     rows = []
     wanted = set(checkpoints)
     model.train()
+    delayed = start > 0
+    cost = (lambda s: work_delayed(arm, s, n, start, refresh)) if delayed else (lambda s: work_after(arm, s, n))
     for step in range(1, max(checkpoints) + 1):
         beta = C.beta_at(step - 1, n, n_pool)
-        if arm in SNAPSHOT_ARMS and (step - 1) % REFRESH == 0:
+        active = arm if step > start else "ppi"
+        if delayed and step == start + 1 and lr_after is not None:
+            for group in opt.param_groups:
+                group["lr"] = C.BASE_LR * lr_after
+        if active in SNAPSHOT_ARMS and (step - start - 1) % (refresh if delayed else REFRESH) == 0:
             snapshot, beta_r = copy.deepcopy(model), beta
             if arm in SNAPSHOT_DESIGNS:
                 anchor = pool_anchor(snapshot, images, teacher, torch.from_numpy(anchor_rng.choice(n_pool, SNAPSHOT_DESIGNS[arm][1], replace=False)))
@@ -119,7 +151,7 @@ def train(case, arm, lr, checkpoints, seed=None):
         batch = next(labeled_batches)
         keys = positions[batch]
         x_lab = C.to_x(images, keys)
-        if arm in SNAPSHOT_DESIGNS:
+        if active in SNAPSHOT_DESIGNS:
             logits = model(x_lab)
             torch.nn.functional.cross_entropy(logits, labels[batch]).backward()
             m = SNAPSHOT_DESIGNS[arm][0]
@@ -130,21 +162,21 @@ def train(case, arm, lr, checkpoints, seed=None):
         else:
             logits = model(x_lab)
             z_pool = model(C.to_x(images, pool))
-            cap = None if arm == "ppi_unbounded" else C.KL_CAP
+            cap = None if active == "ppi_unbounded" else C.KL_CAP
             ce, kdc = C.per_image(logits, teacher[keys], labels[batch], cap)
-            strength = 0.0 if arm == "soft_distill" else beta
+            strength = 0.0 if active == "soft_distill" else beta
             loss = (ce - strength * kdc).mean() + beta * C.kd(z_pool, teacher[pool])
             if not torch.isfinite(loss.detach()):
                 for s in sorted(wanted):
                     if s >= step:
-                        rows.append({"arm": arm, "updates": s, "gradient_examples": work_after(arm, s, n), "diverged": True})
+                        rows.append({"arm": arm, "updates": s, "gradient_examples": cost(s), "diverged": True})
                 return rows
             loss.backward()
-            if arm == "svrg_pool":
+            if active == "svrg_pool":
                 g_snap = grads(snapshot, C.kd(snapshot(C.to_x(images, pool)), teacher[pool]))
                 for p, a, g in zip(model.parameters(), anchor, g_snap):
                     p.grad.add_(g - a, alpha=-beta)
-            elif arm == "labelled_svrg":
+            elif active == "labelled_svrg":
                 ce_s, kdc_s = C.per_image(snapshot(x_lab), teacher[keys], labels[batch])
                 g_snap = grads(snapshot, (ce_s - beta_r * kdc_s).mean())
                 for p, a, g in zip(model.parameters(), anchor, g_snap):
@@ -152,7 +184,7 @@ def train(case, arm, lr, checkpoints, seed=None):
         opt.step()
         if step in wanted:
             metrics, _ = C.evaluate(model, *case["test"])
-            rows.append({"arm": arm, "updates": step, "gradient_examples": work_after(arm, step, n), "diverged": False,
+            rows.append({"arm": arm, "updates": step, "gradient_examples": cost(step), "diverged": False,
                          "validation_accuracy_pct": C.weighted_accuracy(model, *val),
                          **{k: metrics[k] for k in C.METRICS},
                          **diagnostics(model, images, teacher, positions, labels)})
@@ -163,24 +195,24 @@ def grid():
     return list(range(EVAL_EVERY, LAST_UPDATE + 1, EVAL_EVERY))
 
 
-def tune_mask(scenario, seed):
+def tune_mask(scenario, seed, combos):
+    """Train the (arm, lr) pairs in combos on one development mask."""
     C.configure_threads(1)
     case = C.mask_case(scenario, seed)
     out = []
-    for arm in TUNE_ARMS:
-        for lr in LR_GRID:
-            out += [{"scenario": scenario, "seed": seed, "lr_mult": lr, **r} for r in train(case, arm, lr, grid())]
+    for arm, lr in combos:
+        out += [{"scenario": scenario, "seed": seed, "lr_mult": lr, **r} for r in train(case, arm, lr, grid())]
     return out
 
 
-def study_mask(scenario, seed, lrs):
+def study_mask(scenario, seed, todo, done=()):
+    """Train the (arm, lr) pairs in todo on one study mask; rows in done (from the cache) are kept as they are."""
     C.configure_threads(1)
     case = C.mask_case(scenario, seed)
     n = len(case["train"])
     matched = {work_after(a, h, n) // (2 * C.BATCH) for a in SNAPSHOT_ARMS for h in HORIZONS}
-    rows = []
-    for arm in ARMS:
-        lr = lrs.get(arm, lrs["ppi"])
+    rows = list(done)
+    for arm, lr in todo:
         points = sorted(set(grid()) | matched) if arm in CONTROLS else grid()
         rows += [{"scenario": scenario, "seed": seed, "lr_mult": lr, **r} for r in train(case, arm, lr, points)]
     info = {"scenario": scenario, "seed": seed, "train_labels": n, "val_labels": len(case["val"]),
@@ -190,32 +222,60 @@ def study_mask(scenario, seed, lrs):
     return {"rows": rows, "info": info}
 
 
-def run_parallel(fn, jobs, cache_dir, jobs_n, extra=()):
+def settings(**extra):
+    """Settings that change what an MLP run computes (cache fingerprint); arm and learning rate are stored per row."""
+    return {**C.split_settings(), "batch": C.BATCH, "base_lr": C.BASE_LR, "kl_cap": C.KL_CAP, "beta_max": C.BETA_MAX,
+            "ramp_updates": C.RAMP_UPDATES, "refresh": REFRESH, "snapshot_designs": SNAPSHOT_DESIGNS,
+            "pool_anchor": POOL_ANCHOR, "eval_every": EVAL_EVERY, "last_update": LAST_UPDATE, **extra}
+
+
+def run_parallel(fn, jobs, cache_dir, jobs_n, plan, extra=None):
+    """Per-mask cache with incremental reruns. plan(scenario, seed, cached) returns the extra arguments for fn, or
+    None when the cached result is already complete; cached is the cached result or None. A cache whose settings
+    fingerprint does not match is ignored (recomputed from scratch)."""
     cache_dir.mkdir(parents=True, exist_ok=True)
     results, pending = {}, {}
+    config = {"fn": fn.__name__, "settings": settings(**(extra or {}))}
     with ProcessPoolExecutor(max_workers=jobs_n, mp_context=get_context("spawn")) as pool:
         for scenario, seed in jobs:
             path = cache_dir / f"{scenario}_{seed}.json"
-            if path.is_file():
-                results[scenario, seed] = json.loads(path.read_text(encoding="utf-8"))
+            cached = (json.loads(path.read_text(encoding="utf-8"))
+                      if path.is_file() and C.cache_fresh(path, config) else None)
+            args = plan(scenario, seed, cached)
+            if args is None:
+                results[scenario, seed] = cached
             else:
-                pending[pool.submit(fn, scenario, seed, *extra)] = (scenario, seed, path)
+                pending[pool.submit(fn, scenario, seed, *args)] = (scenario, seed, path, cached)
         for future in as_completed(pending):
-            scenario, seed, path = pending[future]
-            results[scenario, seed] = future.result()
-            C.save_json(path, results[scenario, seed])
+            scenario, seed, path, cached = pending[future]
+            new = future.result()
+            if isinstance(new, list) and cached:     # list-valued jobs only add the missing rows
+                new = cached + new
+            results[scenario, seed] = new
+            C.save_json(path, new)
+            C.mark_cache(path, config)
             print(f"{fn.__name__} {scenario} {seed} done ({len(results)}/{len(jobs)})", flush=True)
     return [results[j] for j in jobs]
 
 
 def tune(jobs_n=8):
     out = C.RESULTS_DIR / "mlp_tune"
+    wanted = [(arm, lr) for arm, lrs in TUNE_GRID.items() for lr in lrs]
+
+    def plan(scenario, seed, cached):
+        have = {(r["arm"], r["lr_mult"]) for r in cached or ()}
+        missing = [c for c in wanted if c not in have]
+        return (missing,) if missing else None
+
     rows = [r for chunk in run_parallel(tune_mask, [(s, m) for s in C.SCENARIOS for m in C.DEV_MASKS],
-                                        C.CACHE_DIR / "mlp_tune", jobs_n) for r in chunk]
+                                        C.CACHE_DIR / "mlp_tune", jobs_n, plan) for r in chunk]
     d = pd.DataFrame(rows)
     out.mkdir(parents=True, exist_ok=True)
     d.to_csv(out / "curves.csv", index=False)
-    sel = d[d.updates.isin(HORIZONS) & ~d.diverged].groupby(["arm", "lr_mult"]).validation_accuracy_pct.mean()
+    d = d[d.apply(lambda r: r.lr_mult in TUNE_GRID.get(r.arm, ()), axis=1)]
+    # a diverged run scores 0, so a learning rate that blows up on some masks is never chosen from the survivors
+    score = d.validation_accuracy_pct.where(~d.diverged.astype(bool), 0.0)
+    sel = score[d.updates.isin(HORIZONS)].groupby([d.arm, d.lr_mult]).mean()
     chosen = {arm: int(sel[arm].idxmax()) for arm in TUNE_ARMS}
     C.save_json(out / "chosen_lr.json", {"rule": "max mean validation accuracy over updates 200/350/500, both "
                                                  "scenarios, dev masks 200-203", "chosen": chosen,
@@ -227,8 +287,16 @@ def tune(jobs_n=8):
 def study(jobs_n=8):
     chosen = json.loads((C.RESULTS_DIR / "mlp_tune" / "chosen_lr.json").read_text(encoding="utf-8"))["chosen"]
     out = C.RESULTS_DIR / "mlp"
+    lr_of = {arm: chosen.get(arm, chosen["ppi"]) for arm in ARMS}
+
+    def plan(scenario, seed, cached):
+        rows = cached["rows"] if cached else []
+        done = [r for r in rows if r["arm"] in lr_of and r["lr_mult"] == lr_of[r["arm"]]]
+        todo = [(arm, lr_of[arm]) for arm in ARMS if not any(r["arm"] == arm for r in done)]
+        return (todo, done) if todo else None
+
     cases = run_parallel(study_mask, [(s, m) for s in C.SCENARIOS for m in C.STUDY_MASKS], C.CACHE_DIR / "mlp",
-                         jobs_n, (chosen,))
+                         jobs_n, plan)
     rows = [r for c in cases for r in c["rows"] if r["arm"] in ARMS]
     d = pd.DataFrame(rows)
     out.mkdir(parents=True, exist_ok=True)
@@ -240,26 +308,16 @@ def study(jobs_n=8):
 
 
 def paired(d):
-    look = d.set_index(["scenario", "arm", "updates", "seed"])
-    rows = []
-    for scenario in C.SCENARIOS:
-        seeds = sorted(d[d.scenario == scenario].seed.unique())
-        for arm in ARMS:
-            for control in CONTROLS:
-                if arm == control:
-                    continue
-                for h in HORIZONS:
-                    conditions = ["same_updates"] + (["same_budget"] if arm in SNAPSHOT_ARMS else [])
-                    for cond in conditions:
-                        for metric in C.METRICS:
-                            diffs, ctrl_steps = [], []
-                            for s in seeds:
-                                t = look.loc[(scenario, arm, h, s)]
-                                cs = h if cond == "same_updates" else int(t.gradient_examples) // (2 * C.BATCH)
-                                c = look.loc[(scenario, control, cs, s)]
-                                diffs.append(float(t[metric]) - float(c[metric]))
-                                ctrl_steps.append(cs)
-                            rows.append({"scenario": scenario, "arm": arm, "control": control, "horizon": h,
-                                         "condition": cond, "metric": metric, "control_updates": float(np.mean(ctrl_steps)),
-                                         **C.paired_interval(diffs)})
-    return rows
+    """Every arm minus each control, same updates (and same gradient budget for snapshot arms), via runs.paired."""
+    from ppi_mnar import runs
+    r = runs.from_mlp(d, "mlp_study")
+    out = []
+    for arm in ARMS:
+        for control in CONTROLS:
+            if arm == control:
+                continue
+            for cond in ["same_updates"] + (["same_budget"] if arm in SNAPSHOT_ARMS else []):
+                for metric in C.METRICS:
+                    out.append(runs.paired(r, "mlp_study", arm, control, HORIZONS, cond, metric, by=("scenario",)))
+    p = pd.concat(out, ignore_index=True)
+    return p.rename(columns={"treatment": "arm", "control_at": "control_updates"}).drop(columns="experiment_id")

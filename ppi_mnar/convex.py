@@ -1,4 +1,5 @@
-"""Convex PPI: multinomial logistic regression on unit-norm pixels (784 + bias -> 10), L2 strength mu.
+"""Convex PPI precision study (solvers tuned for distance to the exact solution; the accuracy study is in
+convex_accuracy.py): multinomial logistic regression on unit-norm pixels (784 + bias -> 10), L2 strength mu.
 
 PPI objective (teacher soft labels q = softmax(out-of-fold logits)):
     L(theta) = (1/W) sum_lab w_i [CE(theta; x_i, y_i) - lam CE(theta; x_i, q_i)] + lam (1/N) sum_pool CE(theta; x_j, q_j)
@@ -37,14 +38,18 @@ BUDGET = 50.0
 GRID = tuple(np.round(np.arange(0.5, BUDGET + 1e-9, 0.5), 2))
 TARGET_SE = 0.1
 TUNE_PASSES = 10.0
-SOLVERS = ("sgd_const", "sgd_decay", "adam", "svrg")
+# sgd_avg = constant-step SGD with Polyak-Ruppert averaging of the iterates after a 1-pass burn-in. It is appended
+# last so that the random streams of the other solvers (seeded by their index) are unchanged.
+SOLVERS = ("sgd_const", "sgd_decay", "adam", "svrg", "sgd_avg")
+BASE_SOLVERS = SOLVERS[:4]
 LR_GRID = {"sgd_const": (0.003, 0.01, 0.03, 0.1, 0.3), "sgd_decay": (0.1, 0.3, 1.0, 3.0, 10.0),
-           "adam": (3e-4, 1e-3, 3e-3, 1e-2), "svrg": (0.1, 0.3, 1.0, 3.0)}
+           "adam": (3e-4, 1e-3, 3e-3, 1e-2), "svrg": (0.1, 0.3, 1.0, 3.0), "sgd_avg": (0.003, 0.01, 0.03, 0.1, 0.3)}
+AVG_BURN_IN = 1.0
 COVERAGE_TEACHER = 100
 COVERAGE_RESAMPLES = 200
 COVERAGE_CHUNK = 25
 COVERAGE_BUDGETS = (5.0, 10.0, 20.0)
-COVERAGE_SOLVERS = ("sgd_const", "adam", "svrg")
+COVERAGE_SOLVERS = ("sgd_const", "adam", "svrg", "sgd_avg")
 Z = 1.959964
 
 
@@ -80,6 +85,7 @@ class Problem:
         self.a_pool = lam if a_pool is None else a_pool
         self.scale_lab, self.scale_pool = self.M * self.w / self.W, self.M / self.N
         self.Xt, self.yt = Xt, yt
+        self.val = None     # optional (Xv, yv, weights) for weighted validation accuracy
 
     def loss(self, th):
         zl, zp = self.Xl @ th.T, self.X @ th.T
@@ -117,9 +123,12 @@ class Problem:
 
     def test_metrics(self, th):
         pred = (self.Xt @ th.T).argmax(1)
-        low = self.yt < 5
-        return {"accuracy_pct": float(100 * (pred == self.yt).mean()),
-                "low_group_recall_pct": float(100 * np.mean([(pred[self.yt == k] == k).mean() for k in range(5)]))}
+        out = {"accuracy_pct": float(100 * (pred == self.yt).mean()),
+               "low_group_recall_pct": float(100 * np.mean([(pred[self.yt == k] == k).mean() for k in range(5)]))}
+        if self.val is not None:
+            Xv, yv, wv = self.val
+            out["validation_accuracy_pct"] = float(100 * (wv * ((Xv @ th.T).argmax(1) == yv)).sum() / wv.sum())
+        return out
 
 
 def exact(problem):
@@ -174,17 +183,19 @@ def solve(problem, solver, lr, seed, th_hat, f_hat, funcs, ses, grid=GRID, keep_
     th = np.zeros_like(th_hat)
     M, b = problem.M, BATCH
     work, rows, gi, step, inner = 0.0, [], 0, 0, 0
-    m1 = v1 = snap = mu_snap = None
+    m1 = v1 = snap = mu_snap = avg = None
+    n_avg = 0
     targets = [g * M for g in grid]
 
     def record():
         nonlocal gi
         while gi < len(targets) and work >= targets[gi]:
-            err = np.abs((funcs * (th - th_hat)).sum((1, 2))) / ses
-            row = {"passes": grid[gi], "suboptimality": max(float(problem.loss(th) - f_hat), 0.0),
-                   "max_err_over_se": float(err.max()), **problem.test_metrics(th)}
+            cur = avg if (solver == "sgd_avg" and avg is not None) else th
+            err = np.abs((funcs * (cur - th_hat)).sum((1, 2))) / ses
+            row = {"passes": grid[gi], "suboptimality": max(float(problem.loss(cur) - f_hat), 0.0),
+                   "max_err_over_se": float(err.max()), **problem.test_metrics(cur)}
             if keep_theta:
-                row["theta"] = th.copy()
+                row["theta"] = cur.copy()
             rows.append(row)
             gi += 1
 
@@ -204,8 +215,11 @@ def solve(problem, solver, lr, seed, th_hat, f_hat, funcs, ses, grid=GRID, keep_
         else:
             g = problem.batch_grad(th, items)
             work += b
-            if solver == "sgd_const":
+            if solver in ("sgd_const", "sgd_avg"):
                 th = th - lr * g
+                if solver == "sgd_avg" and work >= AVG_BURN_IN * M:
+                    n_avg += 1
+                    avg = th.copy() if avg is None else avg + (th - avg) / n_avg
             elif solver == "sgd_decay":
                 th = th - lr / (1 + step * b / M) * g
             else:
@@ -254,24 +268,24 @@ def mu_job(scenario, seed):
     return out
 
 
-def tune_job(scenario, seed, mu, lam):
+def tune_job(scenario, seed, mu, lam, solvers=BASE_SOLVERS):
     C.configure_threads(1)
     problem, _ = mask_problem(scenario, seed, mu, lam)
     th, f, funcs, ses = prepare(problem)
     out = []
-    for solver in SOLVERS:
+    for solver in solvers:
         for lr in LR_GRID[solver]:
             r = solve(problem, solver, lr, seed, th, f, funcs, ses, (TUNE_PASSES,))[-1]
             out.append({"scenario": scenario, "seed": seed, "lam": lam, "solver": solver, "lr": lr, **r})
     return out
 
 
-def convergence_job(scenario, seed, mu, lam, lrs):
+def convergence_job(scenario, seed, mu, lam, lrs, solvers=BASE_SOLVERS):
     C.configure_threads(1)
     problem, _ = mask_problem(scenario, seed, mu, lam)
     th, f, funcs, ses = prepare(problem)
     rows = []
-    for solver in SOLVERS:
+    for solver in solvers:
         rows += [{"scenario": scenario, "seed": seed, "lam": lam, "solver": solver, **r}
                  for r in solve(problem, solver, lrs[solver], seed, th, f, funcs, ses)]
     return {"rows": rows, "ess": float(problem.w.sum() ** 2 / (problem.w ** 2).sum()),
@@ -303,7 +317,7 @@ def coverage_population(scenario):
             "pi": pi[keep], "logits": case["teacher"][keep], "Xt": unit_rows(case["test"][0]), "yt": case["test"][1].numpy()}
 
 
-def coverage_job(scenario, start, mu, lrs):
+def coverage_job(scenario, start, mu, lrs, solvers=COVERAGE_SOLVERS[:3]):
     C.configure_threads(1)
     pop = coverage_population(scenario)
     everyone = np.arange(len(pop["y"]))
@@ -326,8 +340,9 @@ def coverage_job(scenario, start, mu, lrs):
         truth = (funcs * theta_star).sum((1, 2))
         est = (funcs * th).sum((1, 2))
         base = {"scenario": scenario, "resample": r, "labels": len(lab), "ess": float(w.sum() ** 2 / (w ** 2).sum())}
-        rows.append({**base, "estimator": "exact", "passes": 0.0, **cover(est, se, truth, est, se)})
-        for solver in COVERAGE_SOLVERS:
+        if "sgd_const" in solvers:     # the exact row is written once, by the base job
+            rows.append({**base, "estimator": "exact", "passes": 0.0, **cover(est, se, truth, est, se)})
+        for solver in solvers:
             for o in solve(problem, solver, lrs[solver], 10_000 + r, th, f, funcs, se, COVERAGE_BUDGETS, keep_theta=True):
                 if "theta" not in o:
                     continue
@@ -351,20 +366,29 @@ def _pool(jobs_n):
     return ProcessPoolExecutor(max_workers=jobs_n, mp_context=get_context("spawn"))
 
 
-def _cached(fn, keyed_args, folder, jobs_n):
+def settings(**extra):
+    """Module-level settings that change what a convex job computes (cache fingerprint)."""
+    return {**C.split_settings(), "batch": BATCH, "budget": BUDGET, "avg_burn_in": AVG_BURN_IN, "tune_passes": TUNE_PASSES,
+            "solvers": SOLVERS, "coverage": [COVERAGE_TEACHER, COVERAGE_RESAMPLES, COVERAGE_CHUNK, COVERAGE_BUDGETS], **extra}
+
+
+def _cached(fn, keyed_args, folder, jobs_n, extra=None):
+    """Per-key cache; a cached file is reused only if its fingerprint (function, arguments, settings) matches."""
     folder.mkdir(parents=True, exist_ok=True)
     results, pending = {}, {}
     with _pool(jobs_n) as pool:
         for key, args in keyed_args:
             path = folder / f"{key}.json"
-            if path.is_file():
+            config = {"fn": fn.__name__, "args": args, "settings": settings(**(extra or {}))}
+            if path.is_file() and C.cache_fresh(path, config):
                 results[key] = json.loads(path.read_text(encoding="utf-8"))
             else:
-                pending[pool.submit(fn, *args)] = (key, path)
+                pending[pool.submit(fn, *args)] = (key, path, config)
         for future in as_completed(pending):
-            key, path = pending[future]
+            key, path, config = pending[future]
             results[key] = future.result()
             C.save_json(path, results[key])
+            C.mark_cache(path, config)
             print(f"{fn.__name__} {key} done ({len(results)}/{len(keyed_args)})", flush=True)
     return [results[k] for k, _ in keyed_args]
 
@@ -383,7 +407,9 @@ def run_all(jobs_n=8):
     lrs = {}
     tune_rows = []
     for lam in LAMBDAS:
-        rows = [r for chunk in _cached(tune_job, [(f"tune_l{lam:g}_{s}_{m}", (s, m, mu, lam)) for s, m in dev], cache, jobs_n)
+        rows = [r for chunk in _cached(tune_job, [(f"tune_l{lam:g}_{s}_{m}", (s, m, mu, lam)) for s, m in dev]
+                                       + [(f"tune_avg_l{lam:g}_{s}_{m}", (s, m, mu, lam, ("sgd_avg",))) for s, m in dev],
+                                       cache, jobs_n)
                 for r in chunk]
         tune_rows += rows
         t = pd.DataFrame(rows)
@@ -396,9 +422,11 @@ def run_all(jobs_n=8):
 
     conv_rows, conv_info = [], []
     for lam in LAMBDAS:
-        cases = _cached(convergence_job, [(f"conv_l{lam:g}_{s}_{m}", (s, m, mu, lam, lrs[f"{lam:g}"][s])) for s, m in study],
+        cases = _cached(convergence_job, [(f"conv_l{lam:g}_{s}_{m}", (s, m, mu, lam, lrs[f"{lam:g}"][s])) for s, m in study]
+                        + [(f"conv_avg_l{lam:g}_{s}_{m}", (s, m, mu, lam, lrs[f"{lam:g}"][s], ("sgd_avg",))) for s, m in study],
                         cache, jobs_n)
-        for (s, m), c in zip(study, cases):
+        conv_rows += [r for c in cases[len(study):] for r in c["rows"]]
+        for (s, m), c in zip(study, cases[:len(study)]):
             conv_rows += c["rows"]
             conv_info.append({"scenario": s, "seed": m, "lam": lam, "ess": c["ess"], "se_mean": c["se_mean"],
                               **{f"exact_{k}": v for k, v in c["exact_test"].items()}})
@@ -408,7 +436,9 @@ def run_all(jobs_n=8):
     methods = _cached(methods_job, [(f"methods_{s}_{m}", (s, m, mu)) for s, m in study], cache, jobs_n)
     pd.DataFrame(methods).to_csv(out / "methods.csv", index=False)
 
-    cov = _cached(coverage_job, [(f"coverage_{s}_{st}", (s, st, mu, lrs["1"][s]))
-                                 for s in C.SCENARIOS for st in range(0, COVERAGE_RESAMPLES, COVERAGE_CHUNK)], cache, jobs_n)
+    starts = range(0, COVERAGE_RESAMPLES, COVERAGE_CHUNK)
+    cov = _cached(coverage_job, [(f"coverage_{s}_{st}", (s, st, mu, lrs["1"][s])) for s in C.SCENARIOS for st in starts]
+                  + [(f"coverage_avg_{s}_{st}", (s, st, mu, lrs["1"][s], ("sgd_avg",))) for s in C.SCENARIOS for st in starts],
+                  cache, jobs_n)
     pd.DataFrame([r for chunk in cov for r in chunk]).to_csv(out / "coverage.csv", index=False)
     print(f"Saved convex results under {out}", flush=True)
