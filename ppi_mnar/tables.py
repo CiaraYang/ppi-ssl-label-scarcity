@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 
+import numpy as np
+
 import pandas as pd
 
 from ppi_mnar import core as C
-from ppi_mnar.figures import NAME, SCEN
+from ppi_mnar.report_style import NAME, SCEN
 from ppi_mnar.mlp import ARMS
 
 
@@ -115,13 +117,77 @@ def convex_accuracy_tables(R):
                    "Mean validation accuracy at 5/10/20 passes. extension = values added after the confirmation run; the "
                    "chosen learning rates were not changed.\n\n")
         out.append(md(e.pivot_table(index=["lam", "solver"], columns="lr", values="validation_accuracy_pct").round(2)))
-    from ppi_mnar.convex_accuracy import confirm_paired
-    pr = confirm_paired(d)
+    pr = pd.read_csv(R / "accuracy" / "convex_confirm_paired.csv")
     for (scen, metric), g in pr.groupby(["scenario", "metric"]):
         out.append(f"\n## Logistic PPI: SVRG minus each solver, {metric} (pp), {SCEN[scen]}, confirmation masks\n\n"
                    "Paired 95% t intervals, per comparison (no multiplicity correction); (k/n) = masks where SVRG is higher.\n\n")
         out.append(md(g.assign(cell=g.apply(fmt, axis=1), control=g.control.map(NAME))
                       .pivot_table(index=["lam", "control"], columns="passes", values="cell", aggfunc="first")))
+    return out
+
+
+def pc_tables(R):
+    p = R / "accuracy" / "pc_confirm.csv"
+    if not p.is_file():
+        return []
+    from ppi_mnar.convex_baselines import TARGET_DELTA, passes_to_target
+    d = pd.read_csv(p)
+    chosen = json.loads((R / "accuracy" / "pc_chosen_lr.json").read_text(encoding="utf-8"))["chosen"]
+    base = json.loads((R / "accuracy" / "convex_chosen_lr.json").read_text(encoding="utf-8"))["chosen"]
+    out = ["\n## Logistic PPI, precomputed theta-free terms: learning rates (development masks, severe MNAR)\n\n"
+           "_pc = labelled rectifier lambda (q - y) x precomputed; _pcall = every theta-free term precomputed; one effective "
+           "pass charged for the precomputation. Base solver's learning rate in brackets.\n\n",
+           md(pd.DataFrame({f"lambda {lam}": {s: f"{lr:g} ({base[lam]['mnar_severe'][s.partition('_pc')[0]]:g})"
+                                              for s, lr in by.items()} for lam, by in chosen.items()}))]
+    keep = [1.0, 2.0, 5.0, 10.0, 20.0, 50.0]
+    for lam, g in d.groupby("lam"):
+        ex = g[g.solver == "exact"]
+        out.append(f"\n## Logistic PPI, masks 140-159, severe MNAR, lambda {lam:g}: mean test accuracy (%) by effective passes "
+                   f"(exact PPI {ex.accuracy_pct.mean():.2f}%)\n\n")
+        out.append(md(g[g.solver != "exact"].pivot_table(index="solver", columns="passes", values="accuracy_pct")[keep].round(2)))
+        out.append(f"\nMedian max functional error / SE (distance to the exact PPI solution), lambda {lam:g}:\n\n")
+        out.append(md(g[g.solver != "exact"].pivot_table(index="solver", columns="passes", values="max_err_over_se",
+                                                         aggfunc="median")[keep].round(3)))
+    pr = pd.read_csv(R / "accuracy" / "pc_paired.csv")
+    for metric in ("accuracy_pct", "low_group_recall_pct"):
+        g = pr[(pr.metric == metric) & pr.passes.isin((5.0, 10.0, 20.0, 50.0))]
+        out.append(f"\n## Logistic PPI, masks 140-159: paired differences, {metric} (pp), equal effective passes\n\n"
+                   "Rows: SVRG minus each solver, and each pc baseline minus its base solver.\n\n")
+        out.append(md(g.assign(cell=g.apply(fmt, axis=1))
+                      .pivot_table(index=["lam", "treatment", "control"], columns="passes", values="cell", aggfunc="first")))
+    out.append(f"\n## Logistic PPI, masks 140-159 (exploratory): effective passes until test accuracy is within {TARGET_DELTA} pp "
+               "of the exact PPI solution on the same mask\n\n"
+               "median over all masks (including non-attainment); first = first recorded budget at target; "
+               "stay = target met at that and every later recorded checkpoint. This is a one-sided test-accuracy "
+               "target: accuracy >= reference accuracy minus the tolerance, not a two-sided equivalence test.\n\n")
+    rows = []
+    for stay in (False, True):
+        t = passes_to_target(d, stay=stay)
+        for (lam, solver), g in t.groupby(["lam", "solver"]):
+            rows.append({"lambda": lam, "solver": solver, "rule": "stay" if stay else "first",
+                         "passes": f"{g.passes.median():g} ({int((g.passes < float('inf')).sum())}/{len(g)})"})
+    out.append(md(pd.DataFrame(rows).pivot_table(index=["lambda", "solver"], columns="rule", values="passes", aggfunc="first")))
+    return out
+
+
+def noise_tables(R):
+    p = R / "accuracy" / "adam_noise.csv"
+    if not p.is_file():
+        return []
+    d = pd.read_csv(p)
+    out = ["\n## Adam noise intervention (lambda 1, masks 140-159, equal updates, fixed learning rate)\n\n"
+           "gamma scales the labelled-rectifier sampling noise (0 = adam_pc, 1 = original Adam); decoupled = gamma 1 with the "
+           "noise drawn from an independent minibatch. grad_mse = exact E|g - grad L|^2 per minibatch.\n\n"]
+    for metric, agg in (("accuracy_pct", "mean"), ("low_group_recall_pct", "mean"), ("suboptimality", "median"),
+                        ("grad_mse", "median"), ("mean_step_norm", "median")):
+        out.append(f"\n{metric} ({agg}):\n\n")
+        out.append(md(d[d.passes.isin((5.0, 20.0, 50.0))].pivot_table(index=["lr", "arm"], columns="passes", values=metric,
+                                                                       aggfunc=agg).round(4 if agg == "median" else 2)))
+    pr = pd.read_csv(R / "accuracy" / "adam_noise_paired.csv")
+    pr = pr[pr.horizon.isin((5.0, 20.0, 50.0))]
+    out.append("\nPaired accuracy differences (pp):\n\n")
+    out.append(md(pr.assign(cell=pr.apply(fmt, axis=1))
+                  .pivot_table(index=["treatment", "control"], columns="horizon", values="cell", aggfunc="first")))
     return out
 
 
@@ -136,7 +202,9 @@ def convex_precision_tables(R):
         row = {"setting": SCEN[scen], "lambda": lam, "solver": NAME[solver]}
         for delta in (0.3, 0.1, 0.03):
             hit = g[g.max_err_over_se <= delta].groupby("seed").passes.min().reindex(g.seed.unique())
-            row[f"delta {delta:g}"] = f"{hit.fillna(cap).median():g} ({int(hit.notna().sum())}/{g.seed.nunique()})"
+            med = np.median(hit.fillna(np.inf).to_numpy())
+            shown = f">{cap:g}" if not np.isfinite(med) else f"{med:g}"
+            row[f"delta {delta:g}"] = f"{shown} ({int(hit.notna().sum())}/{g.seed.nunique()})"
         rows.append(row)
     out.append(md(pd.DataFrame(rows), index=False))
 
@@ -144,8 +212,9 @@ def convex_precision_tables(R):
     exact = cov[cov.estimator == "exact"].groupby("scenario").coverage.mean() * 100
     out.append("\n## Logistic PPI: 95% CI coverage (%) of ten pool-logit functionals (200 resamples, lambda 1)\n\n"
                f"Coverage of the exact PPI solution is {', '.join(f'{SCEN[s]} {v:.1f}%' for s, v in exact.items())}. "
-               "Under MNAR it is below the nominal 95% because the standard errors treat the estimated BBSE class weights "
-               "as known; these intervals are not guaranteed valid under MNAR.\n\n")
+               "Under MNAR it is below the nominal 95%; a likely reason is that the standard errors treat the estimated BBSE "
+               "class weights as known (not tested against oracle weights). These intervals are not guaranteed valid under "
+               "MNAR.\n\n")
     out.append(md(cov.assign(coverage=100 * cov.coverage).pivot_table(index=["estimator", "passes"], columns="scenario",
                                                                        values="coverage").round(1)))
 
@@ -164,12 +233,54 @@ def convex_precision_tables(R):
     return out
 
 
+def precision_budget_tables(R):
+    """Precision-budget study (protocol: results/precision_budget/protocol.md), masks 160-179."""
+    P = R / "precision_budget"
+    if not (P / "passes_to_threshold.csv").is_file():
+        return []
+    chosen = json.loads((P / "chosen_lr.json").read_text(encoding="utf-8"))
+    out = ["\n## Precision-budget study (masks 160-179; every method tuned for precision by one rule)\n\n"
+           "Learning rates: min mean log10(max_err/SE) over development masks 200-203 at 5/10/20 passes, so they target the "
+           "first 20 passes; 50 passes checks how these fixed configurations continue. Still at a grid end after "
+           f"extension: {json.dumps(chosen['still_at_grid_end'])}.\n\n"]
+    out.append(md(pd.DataFrame(chosen["chosen"]).rename(index=NAME)))
+    ref = pd.read_csv(P / "reference_check.csv")
+    out.append(f"\nReference solutions: L-BFGS success on {int(ref.lbfgs_success.sum())}/{len(ref)}; largest gradient norm "
+               f"{ref.grad_norm.max():.2e}; largest gap bound |grad|^2/(2 mu) {ref.gap_bound.max():.2e} (required <= 1e-7).\n\n")
+    t = pd.read_csv(P / "passes_to_threshold.csv")
+    cell = lambda v: ">50" if not np.isfinite(v) else f"{v:g}"
+    t["cell"] = [f"{cell(f)} / {cell(s)} ({a}/{n})" for f, s, a, n in
+                 zip(t.median_first, t.median_stay, t.reached_stay, t.masks)]
+    t["solver"] = t.solver.map(lambda x: NAME.get(x, x))
+    for metric, title in (("functional_se", "max functional error / SE"), ("objective_gap", "objective gap (signed)")):
+        out.append(f"\nMedian passes to reach {title} <= threshold: first / from then on at every later checkpoint "
+                   "(masks staying below / masks); right-censored at 50:\n\n")
+        out.append(md(t[t.metric == metric].pivot_table(index=["lam", "solver"], columns="threshold", values="cell",
+                                                        aggfunc="first").sort_index(axis=1, ascending=False)))
+    d = pd.read_csv(P / "confirm.csv")
+    for metric in ("accuracy_pct", "low_group_recall_pct"):
+        out.append(f"\nMean {metric} (precision-tuned configurations):\n\n")
+        g = d[d.passes.isin((5.0, 10.0, 20.0, 50.0)) | (d.solver == "exact")]
+        out.append(md(g.assign(solver=g.solver.map(lambda x: NAME.get(x, x))).pivot_table(
+            index=["lam", "solver"], columns="passes", values=metric).round(2)))
+    pr = pd.read_csv(P / "paired.csv")
+    out.append("\nSVRG minus each method, equal effective passes (pp):\n\n")
+    out.append(md(pr.assign(cell=pr.apply(fmt, axis=1), control=pr.control.map(lambda x: NAME.get(x, x)))
+                  .pivot_table(index=["metric", "lam", "control"], columns="passes", values="cell", aggfunc="first")))
+    return out
+
+
 def run():
     R = C.RESULTS_DIR
     lines = ["# Summary tables\n\n",
              "Generated by `python run.py figures` from results/. Paired 95% t intervals; (k/n) = masks where the first "
              "method is higher. Masks: development 200-203 (all tuning), study 100-119 (MLP and precision studies), "
-             "confirmation 120-139 (logistic accuracy study only).\n"]
-    for part in (mlp_tables, noise_table, delayed_tables, convex_accuracy_tables, convex_precision_tables):
+             "confirmation 120-139 (logistic accuracy study only), new masks 140-159 (precomputed-constant baselines and the "
+             "Adam noise intervention), new masks 160-179 (precision-budget study).\n"]
+    lines.append("\nThe precision-budget confirmation and current accuracy comparisons come first. "
+                 "Earlier precision/coverage studies and secondary MLP ablations are retained as supplementary evidence. "
+                 "Figure-ready captions and plotted data are in [figures/README.md](../figures/README.md).\n")
+    for part in (precision_budget_tables, mlp_tables, pc_tables, noise_tables, convex_accuracy_tables,
+                 noise_table, delayed_tables, convex_precision_tables):
         lines += part(R)
     (R / "summary.md").write_text("".join(lines), encoding="utf-8")

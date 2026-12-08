@@ -92,13 +92,13 @@ def split_settings():
 def cache_fresh(path, config):
     """True if the cached result at path was produced under config (job arguments + settings).
 
-    The fingerprint lives next to the result as <name>.config.json. Caches written before fingerprints existed have
-    no sidecar; they are adopted once (the sidecar is written with the current config) and checked from then on."""
+    The fingerprint lives next to the result as <name>.config.json. A cache without a fingerprint is never trusted: it
+    is recomputed. The fingerprint covers the job function, its arguments and the module settings, not the code itself,
+    so a change to an algorithm's implementation needs a new setting or a cleared cache."""
     side = path.with_name(path.stem + ".config.json")
     fp = hashlib.sha256(json.dumps(config, sort_keys=True, default=str).encode()).hexdigest()
     if not side.is_file():
-        side.write_text(json.dumps({"sha256": fp, "config": config, "adopted_legacy": True}, indent=1, default=str), encoding="utf-8")
-        return True
+        return False
     return json.loads(side.read_text(encoding="utf-8"))["sha256"] == fp
 
 

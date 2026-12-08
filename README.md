@@ -1,117 +1,121 @@
-# PPI with SVRG snapshots under label missingness (MNIST)
+# When does an SVRG snapshot pay off in PPI training?
 
-CS 680 research question: **under severe MNAR, does adding an SVRG snapshot to PPI give higher test accuracy at the same number of updates or the same per-image gradient budget?**
+CS 680 project on MNIST with scarce, class-dependent missing labels.
 
-Three lines of evidence:
+**Original question:** under severe MNAR, does adding a snapshot to PPI improve test accuracy at equal updates or equal gradient cost?
 
-1. **MLP (main):** bounded PPI, soft distillation, and the standard and light snapshots, each with its own tuned learning rate.
-2. **Logistic PPI accuracy (main):** five solvers of the same convex PPI objective, tuned for validation accuracy and confirmed on fresh masks.
-3. **Mechanism and supplement:** why the original PPI needs a cap, whether a more precise optimum predicts better, learning-rate selection, and a delayed-start snapshot on the MLP.
+**Follow-up, specified after the accuracy experiments:** at which optimisation precision does SVRG's extra work pay off, and does that precision improve prediction? The follow-up has its own [fixed protocol](results/precision_budget/protocol.md), tuning rule and new evaluation masks. It does not replace the accuracy comparison.
 
-## Data and evaluation
+## Read the results
 
-- Pool: all 60,000 MNIST training images. About 3,000 revealed labels, split 80/20 into training (about 2,400) and validation (about 600). Only revealed labels train or select anything; hidden labels are used only by the mask simulator and for evaluation.
-- MCAR: uniform label sampling. Severe MNAR: digits 0–4 are labelled at 1/20 the rate of digits 5–9, leaving about 115 training labels in digits 0–4 combined.
-- Teacher: 5-fold cross-fitted CNN trained only on revealed training labels; every pool image gets one out-of-fold prediction. Validation labels never train the teacher.
-- BBSE estimates class proportions from out-of-fold predictions; the estimated weights are used for MNAR validation scoring and for the convex PPI objective. No oracle priors.
-- Three disjoint mask sets:
+- [Report figures and copy-ready captions](figures/README.md): seven main figures, five appendix figures, vector PDFs, 300-dpi PNGs, and the exact plotted-data CSVs.
+- [Complete numerical tables](results/summary.md): all methods, both tuning objectives, paired intervals, secondary MLP ablations and earlier inference diagnostics.
+- [Unified results](results/all_runs.csv): experiment and tuning labels keep the cohorts and objectives separate.
 
-  | Masks | Used for |
-  |---|---|
-  | Development 200–203 | All tuning (validation labels only) |
-  | Study 100–119 | MLP study, convex precision study, delayed-snapshot study |
-  | Confirmation 120–139 | Logistic accuracy study only; never used for any choice |
+### Findings supported by the current experiments
 
-- **Equal updates** compares the same number of optimiser steps. **Equal gradient budget** counts per-image gradients, including snapshot refreshes. On the MLP, the bounded-PPI control is evaluated at `floor(snapshot gradients / 512)` updates. On the convex problem, one effective pass is M = n + N per-image gradients; SVRG pays 2 gradients per sampled item plus one full gradient (M) per snapshot. Neither comparison measures wall-clock time.
-- All intervals are paired 95% t intervals over the 20 masks of the relevant set, computed per comparison with no multiplicity correction.
+1. **MLP:** standard/light stale snapshots do not give a consistent accuracy gain at equal gradient cost. Bounded PPI and soft distillation are competitive under both MCAR and severe MNAR. The labelled-only cap changes the PPI objective; it is a stability intervention, not an unbiasedness guarantee.
+2. **Accuracy-tuned logistic PPI:** precomputing the parameter-free labelled correction closes much of SVRG's accuracy lead over ordinary SGD. On masks 140–159 at lambda 0.5, SVRG minus averaged SGD + PC is −0.09 pp at 20 passes and +0.05 pp at 50. This does not establish that the two algorithms are universally equivalent.
+3. **Precision-tuned logistic PPI:** on new masks 160–179, only SVRG reaches both strictest thresholds (0.03 estimated SE and objective gap 1e-5) within 50 passes, on 20/20 masks at each lambda. At lambda 1, averaged SGD + PC is cheaper at looser thresholds. At lambda 0.5, SVRG reaches every prespecified threshold sooner in median budget. These statements are restricted to the tested methods, grids and budget.
+4. **Prediction and optimisation differ:** at lambda 1, precision-tuned SVRG and averaged SGD + PC both have about 84.05% accuracy even though their optimisation errors differ greatly. A controlled Adam experiment shows that adding labelled-rectifier noise can improve overall accuracy while lowering recall on digits 0–4. It does not isolate Adam preconditioning from generic noise effects.
 
-## Methods
+For the precision study, the table below reports the median budget from which every later **recorded** checkpoint also meets the objective-gap threshold. Counts are masks satisfying that rule within 50 passes; non-attainment remains in the median.
 
-MLP: 784-1000-500-100-10, Adam, batches of 256 labelled and 256 pool images, temperature 1.5. PPI gradient `g_sup + beta * (KD_pool - KD_labelled)` with `beta = 0.42 * ramp * (1 - n/N)`.
+| Lambda | Method | Gap ≤ 1e-3 | Gap ≤ 1e-4 | Gap ≤ 1e-5 |
+|---|---|---|---|---|
+| 1 | SVRG | 10 (20/20) | 15 (20/20) | 15 (20/20) |
+| 1 | Averaged SGD + PC | 3 (20/20) | 10 (20/20) | >50 (0/20) |
+| 0.5 | SVRG | 20 (20/20) | 30 (20/20) | 50 (20/20) |
+| 0.5 | Averaged SGD + PC | 50 (20/20) | >50 (0/20) | >50 (0/20) |
 
-| MLP arm | Role |
+PC means the labelled parameter-free correction is precomputed. PC-all precomputes all constant gradient terms. See the full tables for every method and functional-error threshold. A reference solution is not an accuracy ceiling.
+
+## Final-report figure order
+
+| Figure | What it answers |
 |---|---|
-| Soft distillation | Prediction baseline |
-| Original (unbounded) PPI | Shows the instability that motivates the cap |
-| Bounded PPI | Stable baseline; labelled KL capped at 1 nat. The cap changes the objective, so unbiased PPI guarantees no longer apply |
-| Snapshot, standard / light | Teacher correction evaluated at a stale snapshot (anchor 1,500 / 1,050 pool images, refresh every 11 updates) |
-| Pool-side / labelled-side SVRG | Other control-variate placements (tables only) |
+| [1 — Setting](figures/fig1_setting.pdf) | How severe is the missingness, and how much does it weaken the teacher on digits 0–4? |
+| [2 — MLP accuracy](figures/fig2_mlp_accuracy.pdf) | Do standard/light snapshots improve prediction at equal cost? MCAR and soft distillation remain visible. |
+| [3 — Logistic accuracy](figures/fig3_logistic_accuracy.pdf) | Does the gain survive the stronger PC baseline? All plotted comparisons use masks 140–159. |
+| [4 — Precision curves](figures/fig4_precision_budget.pdf) | Do functional error and objective gap continue falling? Learning rates target precision. |
+| [5 — Precision cost](figures/fig5_precision_thresholds.pdf) | How much computation is needed at loose versus strict thresholds, and how many masks reach them? |
+| [6 — Precision vs prediction](figures/fig6_precision_vs_prediction.pdf) | Does a more precise solution predict better? Accuracy and 0–4 recall against functional error. |
+| [7 — Noise intervention](figures/fig7_noise_intervention.pdf) | Why can less precise optimisation classify better overall? Accuracy and 0–4 recall are shown together. |
+| [S1 — Stability](figures/supplement/s1_ppi_stability.pdf) | Why is bounded PPI the MLP control? |
+| [S2 — Gradient noise](figures/supplement/s2_gradient_variance.pdf) | Do MLP snapshots actually reduce gradient variance, and on which side of the PPI gradient? |
+| [S3 — Interval coverage](figures/supplement/s3_ci_coverage.pdf) | Do PPI intervals at a finite budget keep their coverage? From the earlier precision study. |
+| [S4 — Precision tuning](figures/supplement/s4_precision_tuning.pdf) | Were all ten methods tuned by the same rule, including grid extensions? |
+| [S5 — Objective reference](figures/supplement/s5_objective_reference.pdf) | How do high-precision PPI and soft-distillation solutions differ? This is not a budget comparison. |
 
-Learning rates are multiples of 3e-4 from {1, 2, 4, 8, 16, 32, 64}, chosen per arm on development masks: bounded PPI and soft distillation 16×, original PPI 1×, snapshots 2×, other control variates 8×.
+Use Figures 1–5 for a short report. Figures 6–7 explain why precision and prediction differ; include them when space permits. Detailed tuning grids for accuracy, delayed snapshots, other control-variate placements and earlier precision experiments remain in tables rather than redundant plots. No negative-result rows have been removed.
 
-Logistic PPI: multinomial logistic regression on unit-norm pixels, L2 penalty 1e-3 (validation-selected), batch 8, lambda 0.5 and 1, BBSE class weights under MNAR. Solvers: SGD with constant step, SGD with 1/t decay, Adam, Polyak-averaged SGD and SVRG; the exact solution comes from L-BFGS. There are two separate tuning rules:
+## Setting and evaluation
 
-- **Accuracy study** (`ppi_mnar/convex_accuracy.py`): a five-value learning-rate grid per solver, scored by mean validation accuracy at 5, 10 and 20 passes. The chosen rates are then run on the confirmation masks.
-- **Precision study** (`ppi_mnar/convex.py`): rates chosen by distance to the exact solution, on the study masks.
+- **Pool:** all 60,000 MNIST training images. About 3,000 visible labels are split 80/20 into train (~2,400) and validation (~600). Validation images can be pool inputs; their labels never train the teacher or student. The official test set is used for reporting.
+- **Missingness:** MCAR, or severe MNAR with digits 0–4 labelled at 1/20 the rate of 5–9. MCAR samples exactly 3,000 labels; MNAR uses Bernoulli sampling with expected count 3,000.
+- **Teacher:** five-fold OOF CNN using only train labels. Every pool image is predicted by its held-out-fold teacher; labelled and unlabelled images follow the same rule. No external 30k labelled teacher.
+- **Weights:** BBSE estimates the class prior from OOF predictions. Its class weights enter MNAR validation scoring and logistic PPI. The MLP training objective itself is unweighted. These estimated weights do not make finite-sample unbiasedness automatic.
+- **Intervals:** paired 95% t intervals over 20 masks for differences; no multiplicity correction. They describe mask/seed variation on one fixed dataset and test set. Non-significance is not proof of equivalence.
 
-## Results
+| Masks | Role |
+|---|---|
+| 200–203 | Development: validation accuracy for prediction tuning; training-objective/functionals for precision tuning |
+| 100–119 | MLP, earlier convex precision study and secondary ablations |
+| 120–139 | Initial logistic accuracy confirmation and soft-distillation reference |
+| 140–159 | Accuracy-tuned PC confirmation; subsequently reused for exploratory noise/target analyses |
+| 160–179 | Precision-budget confirmation after freezing the follow-up protocol |
 
-SVRG optimises the training objective more precisely. Whether that improves test accuracy depends on whether the objective agrees with prediction; it does in some settings and not in others.
+The label masks differ, but all cohorts share MNIST; they are not independent datasets. The four development masks have been reused across the project. No new confirmation cohort is presented as untouched after it has been inspected.
 
-1. **MLP: no reliable accuracy gain from the snapshot** (snapshot vs bounded PPI tests the snapshot design itself).
-   - Severe MNAR, at the budget the standard snapshot spends in 200 / 350 / 500 updates: −3.57, −1.13 and −0.05 [−0.66, +0.56] pp.
-   - The light snapshot is −0.55 [−1.08, −0.02] at its 500-update budget.
-   - Recall on digits 0–4 for the standard snapshot at 500 is +1.26 [−0.04, +2.57], higher on 17/20 masks: suggestive, not significant.
-   - Under MCAR both snapshots lose at every horizon (−1.5 to −2.3 pp). Soft distillation and bounded PPI track each other in both scenarios.
-   - Starting the snapshot only after 100 shared bounded-PPI updates does not change this (standard branch at 500: −0.88 [−1.57, −0.19]).
-2. **Logistic PPI, lambda 0.5: with at least about 20 passes, SVRG has the highest accuracy at equal gradients** (20 confirmation masks).
-   - At 20 passes: +0.71 [+0.39, +1.02] over Adam, +0.49 [+0.14, +0.84] over averaged SGD, +0.92 [+0.57, +1.27] over SGD decay. At 50 passes: +1.34, +0.56, +0.38, every interval above 0.
-   - At 5 passes SVRG is the worst solver (−2.5 pp vs Adam); its first full-gradient snapshot alone uses one pass. At 10 passes it ties.
-   - The comparisons mean different things. Against averaged SGD and SGD decay it is closest to a test of variance reduction, though learning rates and update rules still differ. Against Adam the update rule changes too, so the gap cannot be attributed to the snapshot alone.
-   - On development masks, every solver's validation accuracy is higher at lambda 0.5 than at lambda 1.
-3. **Logistic PPI, lambda 1: SVRG optimises more precisely, but Adam has higher accuracy.**
-   - Adam beats SVRG at every budget: by 1.5–2.6 pp from 5 to 50 passes, and by more at smaller budgets.
-   - Figure 3 shows what is observed (an association, not a causal test). SVRG, averaged SGD and SGD decay lie close to one path on which accuracy rises as objective suboptimality falls, at both lambda values, ending at the exact solution (83.80% at lambda 1). Adam follows a different path: at lambda 1 it reaches about 85.5% while its suboptimality is still around 0.1, where the SGD-type solvers are at about 78–82%. Its advantage is tied to its own trajectory, not to stopping early in general.
-   - SVRG still beats averaged SGD and both SGD variants from 10 passes on.
-4. **Reference: exact soft distillation is more accurate than exact PPI here.** On the confirmation masks it reaches 86.58% vs 85.31% (PPI, lambda 0.5) and 83.80% (lambda 1). It is the fully optimised solution of a different objective, with the same masks, teacher, preprocessing and L2 strength, BBSE-weighted labelled CE plus pool KL with weight 1. It is neither an equal-budget baseline nor an accuracy ceiling. PPI raises recall on digits 0–4 (about 87% vs 84.1%).
-5. **Original PPI is unstable; the cap fixes it.** The original rectifier is unbounded below for each labelled image. It is tuned to a 16× smaller learning rate than bounded PPI, ends lower and inflates labelled logits. Bounded PPI tracks soft distillation. The cap changes the objective.
-6. **Convex precision (precision-tuned solvers, study masks; tables).** SVRG gets within 0.1 SE of the exact solution on 20/20 masks in a median of 8–22 effective passes; SGD, SGD decay and Adam on 0/20 within 50 passes; averaged SGD within 0.3 SE on 13–14/20 MCAR masks and 0.1 SE on none.
-7. **Coverage is not guaranteed under MNAR.** Even the exact estimator covers about 87% under MNAR (96% under MCAR), because the standard errors treat the estimated BBSE weights as known. Converged SVRG matches the exact estimator's coverage, not the nominal 95%.
+### Objectives and compute accounting
 
-**What these results do not show:** that PPI beats soft distillation (bounded PPI ties it on the MLP, and exact logistic PPI is below it on accuracy); that SVRG helps every model (the MLP shows no gain); or that the logistic gain holds at lambda 1 or at small budgets.
+**MLP:** 784–1000–500–100–10 with Adam, batches of 256 labelled and 256 pool images, T=1.5. Gradient is supervised CE plus beta times (pool KD minus labelled KD), with beta ramping to `0.42 * (1 - n/N)` in 55 updates. Bounded PPI clips the labelled **KL to 1 nat before adding teacher entropy and multiplying by T²**. Standard/light snapshots evaluate auxiliary gradients at stale parameters; they are distinct from canonical convex SVRG. Their anchor/refresh costs are counted. At a snapshot's budget B, the control is evaluated at `floor(B/512)` updates.
 
-## Figures
+**Logistic PPI:** unit-norm pixels plus bias, L2 mu=0.001, lambda=0.5 or 1, batch 8. The finite sum has M=n+N items, sampled uniformly. One effective pass is M per-item gradient evaluations. SVRG pays two gradients per sampled item and M for a full snapshot after every 2M inner samples. PC is conservatively charged one pass up front, although labelled-only PC reads only n examples. Counts exclude shared teacher training and evaluation; they are not wall-clock measurements.
 
-Main:
+**Accuracy tuning:** mean weighted validation accuracy at 5/10/20 passes, development masks only. MLP uses 200/350/500 updates. **Precision-budget tuning:** mean log functional error / estimated SE at 5/10/20 passes, with one selected rate per method and lambda; edge choices are extended on development masks. The fixed configurations are also followed to 50 passes, but are not separately optimised for that horizon.
 
-- [Figure 1](figures/fig1_equal_budget.pdf): equal-gradient-budget forest plot in two groups. MLP (study masks): standard / light snapshot minus bounded PPI, severe MNAR and MCAR, at the budget the snapshot spends in 500 updates. Logistic (confirmation masks, severe MNAR): SVRG minus Adam and minus averaged SGD (fixed opponents, not a best-of picked on test), lambda 0.5 / 1, 20 / 50 passes.
-- [Figure 2](figures/fig2_budget_curves.pdf): accuracy against gradient budget. MLP severe MNAR, MLP MCAR (soft distillation, bounded PPI, both snapshots), and logistic severe MNAR at lambda 0.5 (four solvers, the exact PPI solution, and the exact soft-distillation reference). Constant-step SGD is far below the other solvers and appears only in the [tables](results/summary.md).
-- [Figure 3](figures/fig3_precision_vs_acc.pdf): logistic objective suboptimality against test accuracy along each solver's trajectory, lambda 0.5 and 1.
+The logistic reference is obtained by L-BFGS and checked using the strong-convexity bound `||grad f||² / (2 mu) <= 1e-7`. All 40 new reference solutions pass (maximum bound ~4.8e-14); one reports a line-search stop despite a sufficiently small gradient. Signed objective gaps are retained. Functional error covers ten mean-centred pool-logit quantities, not the whole parameter vector. Their SEs ignore estimated-weight uncertainty; use them as a scale, not a calibrated MNAR inference guarantee. Earlier exact-estimator coverage is about 87% under MNAR, so convergence alone does not establish valid 95% coverage.
 
-Supplementary:
-
-- [S1](figures/supplement/s1_ppi_stability.pdf): stability of original PPI vs bounded PPI vs soft distillation.
-- [S2](figures/supplement/s2_learning_rates.pdf): validation accuracy over every learning-rate grid, chosen values marked. Under severe MNAR the logistic grid's lowest value was chosen for SVRG (0.03) and SGD decay (0.1); a post-hoc check on development masks only (0.003, 0.01 for SVRG; 0.01, 0.03 for SGD decay) scored lower in every case (SGD decay at lambda 1: 78.40 vs 78.42), so no learning rate was reselected and the confirmation run stands. Under MCAR averaged SGD chose the top of its grid (0.3); MCAR is not part of the confirmation study.
-- [S3](figures/supplement/s3_delayed_snapshot.pdf): delayed snapshot at equal gradients.
-
-Gradient noise, coverage, convex precision, the other control variates and per-budget tables are in [results/summary.md](results/summary.md). Every figure and table is generated from [results/all_runs.csv](results/all_runs.csv), one row per evaluated run. Its `experiment_id`, `tuning_objective`, `split_role` and `objective_variant` columns keep the accuracy study, the precision study, the reference and the MLP variants apart. Retired exploratory MLP arms (class-weight^0.5, stratified batches, Brier, alpha-SVRG) keep their result rows in [results/archive/retired_mlp_arms/](results/archive/retired_mlp_arms/README.md).
-
-## Limitations
-
-- Intervals describe variation across masks on one fixed dataset and are not corrected for multiple comparisons.
-- The logistic accuracy gain is conditional on lambda 0.5 and a budget of at least about 20 passes; it is a gain among solvers of the same PPI objective, not over other estimators.
-- Lower gradient variance does not by itself raise test accuracy (MLP snapshots cut gradient tr Cov by 30–40% under MNAR without an accuracy gain).
-- The precision target covers ten mean-centred pool-logit functionals, not the whole parameter vector; Figure 3 uses the full objective suboptimality instead.
-- Confirmation masks 120–139 have now been inspected. Any learning rate reselected after this point would make them no longer unseen.
-
-## Run
+## Rebuild without training
 
 ```bash
 pip install -r requirements.txt
-python run.py all --jobs 8
+python run.py report
+python run.py check
 ```
 
-Stages: `mlp_tune`, `mlp_study`, `convex_acc_tune`, `convex_acc_confirm`, `convex_acc_reference` (main), `convex_acc_edge`, `convex_precision`, `noise`, `delayed_tune`, `delayed_study` (supplementary), and `figures`, which rebuilds every figure and `results/summary.md` from the saved CSVs without training. Per-mask caches in `cache/` (not tracked) are reused only when their settings fingerprint matches.
+`python run.py` defaults to the report build. `figures` is a backward-compatible alias. The build validates the saved comparisons, generates PDF/PNG figures and plotted-data CSVs, refreshes the numerical appendix, and checks source hashes. It does not overwrite experiment CSVs, train models or select new hyperparameters. `python run.py tables` refreshes only the numerical appendix.
 
-Code in `ppi_mnar/`:
+### Reproduce experiments explicitly
 
-| Module | Contents |
+`python run.py <stage> --jobs 6`. Saved settings and caches are reused only when their fingerprints match. A cache without a configuration sidecar is rejected. Algorithm changes still require a cache-version change or explicit cache invalidation; the fingerprint is not a source-code hash.
+
+| Study | Stages, in order |
 |---|---|
-| `mnist_data.py`, `models.py`, `core.py` | Data, missing-label split, teacher, losses, statistics |
-| `mlp.py` | MLP arms, tuning and study |
-| `mlp_delayed.py` | Delayed snapshot |
-| `diagnostics.py` | Gradient-noise probes |
-| `convex.py` | Logistic PPI objective, solvers and precision study |
-| `convex_accuracy.py` | Logistic accuracy study, soft-distillation reference, grid-edge check |
-| `runs.py` | Unified run table and the shared paired comparison |
-| `figures.py`, `tables.py` | Figures and tables |
+| MLP accuracy | `mlp_tune`, `mlp_study` |
+| Initial logistic accuracy | `convex_acc_tune`, `convex_acc_confirm`, `convex_acc_reference` |
+| Stronger accuracy baselines | `convex_pc_tune`, `convex_pc_confirm` |
+| Noise intervention | `adam_noise` |
+| Precision confirmation | `precision_tune`, `precision_confirm` |
+| Secondary checks | `convex_acc_edge`, `noise`, `delayed_tune`, `delayed_study` |
+| Earlier precision/coverage study | `convex_precision` |
+
+The saved `results/convex/settings.json` supplies mu to the logistic studies. `precision_tune` also reads the saved accuracy-tuning development runs; it does not read confirmation masks. `python run.py all` reproduces the full dependency order, including the older precision/coverage study, and can be expensive. There is no need to run it to rebuild the report.
+
+## Code map and retained evidence
+
+| Module | Responsibility |
+|---|---|
+| `core.py`, `mnist_data.py`, `models.py` | Split, OOF teacher, models, losses and common statistics |
+| `mlp.py` | MLP methods, accuracy tuning and budget accounting |
+| `convex.py` | Logistic objective, shared solvers, references and earlier inference study |
+| `convex_accuracy.py`, `convex_baselines.py` | Accuracy tuning, references and PC baselines |
+| `precision_budget.py` | Frozen precision-tuning protocol and new-mask confirmation |
+| `convex_noise.py` | Controlled noise intervention at equal updates |
+| `mlp_delayed.py`, `diagnostics.py` | Secondary MLP checks, retained as tables |
+| `runs.py` | Unified result schema and paired comparisons; compute and update budgets remain distinct |
+| `report_style.py`, `figures.py`, `tables.py` | Shared labels, report figures/captions and numerical appendix |
+| `report_checks.py` | Read-only numerical, pairing, censoring and provenance checks |
+
+Superseded figure files/generators are removed. Older exploratory MLP results remain under [results/archive](results/archive/retired_mlp_arms/README.md). The pre-reorganisation `legacy/` tree is local-only; its retired source is compressed separately, while its original experiment outputs and notes remain available. Neither the active training implementations nor the raw result rows are pruned according to whether a method won.
