@@ -7,6 +7,7 @@ confirm  the selected learning rates on fresh confirmation masks 120-139 (not us
 paired   SVRG minus each other solver, per lambda and budget: paired 95% t intervals over the confirmation masks
          (per-comparison intervals, no multiplicity correction).
 
+Precomputed-constant baselines: convex_baselines.py; Adam noise intervention: convex_noise.py.
 This is separate from convex.py, whose solvers are tuned for distance to the exact solution (optimisation precision).
 """
 

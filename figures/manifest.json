@@ -1,0 +1,152 @@
+{
+  "figures": [
+    {
+      "name": "fig1_setting",
+      "title": "Label missingness and teacher quality",
+      "caption": "Left: mean number of revealed training labels per digit group across masks 100–119 (the remaining revealed labels form the validation split). MCAR draws exactly 3,000 labels uniformly; severe MNAR labels digits 0–4 at 1/20 the rate of digits 5–9 by Bernoulli sampling. Right: test accuracy and digit 0–4 recall of the five-fold out-of-fold CNN teacher trained on the revealed training labels only; dots are masks, markers are means with 95% t intervals. Every pool image, labelled or not, is predicted by the fold model that did not see it.",
+      "takeaway": "Under severe MNAR digits 0–4 have about 115 training labels and the teacher's 0–4 recall falls from 97% to 82%; this is the bias the PPI correction targets.",
+      "data": "data/fig1_setting.csv",
+      "sources": [
+        "results/mlp/masks.csv"
+      ]
+    },
+    {
+      "name": "fig2_mlp_accuracy",
+      "title": "MLP prediction at equal computation",
+      "caption": "Top: mean test accuracy with pointwise 95% t intervals over 20 masks. Bottom: paired accuracy differences between each snapshot and bounded PPI at the gradient budgets spent by the snapshot at 200, 350 and 500 updates; the control is evaluated at floor(budget / 512) updates. Bars are per-comparison 95% t intervals, without multiplicity correction. Each arm's learning rate was selected on development masks. The standard and light arms use stale auxiliary gradients, not the canonical convex SVRG estimator. Curves below 80% are outside the displayed accuracy range; source values are retained.",
+      "takeaway": "On the MLP, standard and light snapshots give no consistent accuracy gain at equal cost; the MCAR and soft-distillation controls are kept.",
+      "data": "data/fig2_mlp_accuracy.csv",
+      "sources": [
+        "results/mlp/curves.csv",
+        "results/mlp_tune/chosen_lr.json"
+      ]
+    },
+    {
+      "name": "fig3_logistic_accuracy",
+      "title": "Accuracy with and without precomputed correction",
+      "caption": "All comparisons use the same 20 masks (140–159), teacher predictions and empirical objective at each lambda. Top: mean accuracy and pointwise 95% t intervals. Bottom: paired SVRG-minus-comparator differences at 10, 20 and 50 effective passes with per-comparison 95% t intervals; points are slightly offset horizontally for legibility. Learning rates target validation accuracy. Snapshot costs and one effective pass for PC are included. Budgets 5–50 are shown; all checkpoints and all methods remain in the source tables. The horizontal reference is a high-precision solution of the same objective, not an accuracy ceiling.",
+      "takeaway": "Once the correction is precomputed, SGD is already competitive; the accuracy gain cannot be attributed to the snapshot alone.",
+      "data": "data/fig3_logistic_accuracy.csv",
+      "sources": [
+        "results/accuracy/pc_confirm.csv",
+        "results/accuracy/pc_chosen_lr.json",
+        "results/accuracy/convex_chosen_lr.json"
+      ]
+    },
+    {
+      "name": "fig4_precision_budget",
+      "title": "Optimisation precision at equal gradient budget",
+      "caption": "Median error across 20 new masks (160–179); shaded regions show the interquartile range for SVRG and averaged SGD + PC, not confidence intervals. Each method has one learning rate per lambda selected by mean log functional error on development masks at 5, 10 and 20 passes. Dotted lines are the thresholds fixed in the protocol. Top: maximum error in ten mean-centred pool-logit functionals, scaled by estimated PPI standard errors. These SEs are not fully calibrated under MNAR. Bottom: signed objective gaps to independently checked high-precision references. Downward triangles mark medians below the display floor (1e-6 SE or 1e-10 loss, near numerical precision); raw values are not changed. Snapshots and precomputation are charged. The other six methods are in the full tables.",
+      "takeaway": "The high-precision advantage persists under a common precision-tuning rule, and functional error and objective gap agree.",
+      "data": "data/fig4_precision_budget.csv",
+      "sources": [
+        "results/precision_budget/confirm.csv",
+        "results/precision_budget/protocol.md",
+        "results/precision_budget/chosen_lr.json"
+      ]
+    },
+    {
+      "name": "fig5_precision_thresholds",
+      "title": "Budget required for fixed precision thresholds",
+      "caption": "Results on masks 160–179, with thresholds fixed before evaluation. Each cell gives the median first recorded budget from which every later recorded checkpoint meets the threshold; the smaller text gives the number of masks satisfying this rule within 50 passes. Non-attainment is right-censored and retained when computing the median. Hatched cells denote a median not observed within the budget, not proof that a method can never converge. Checkpoints are discrete; no claim is made about intervening steps or behaviour after 50 passes. PC-all precomputes all parameter-free gradient terms. These are descriptive medians, not confidence bounds.",
+      "takeaway": "At lambda 1, precomputed SGD is cheaper for loose thresholds; only SVRG meets the strictest thresholds within the budget. At lambda 0.5 SVRG is cheaper at every threshold.",
+      "data": "data/fig5_precision_thresholds.csv",
+      "sources": [
+        "results/precision_budget/passes_to_threshold.csv",
+        "results/precision_budget/protocol.md"
+      ]
+    },
+    {
+      "name": "fig6_precision_vs_prediction",
+      "title": "Optimisation precision versus prediction",
+      "caption": "Each line follows one precision-tuned method through budgets 5, 7, 10, 15, 20, 30 and 50 effective passes on masks 160–179; numbers label the first and last budget. Plain averaged SGD and the other six methods are in the full tables. Horizontal position: median over masks of the maximum functional error divided by estimated PPI SE (axis reversed, so further right is more precise; values below 1e-6 are drawn at 1e-6). Vertical position: mean test accuracy (top) or digit 0–4 recall (bottom), with pointwise 95% t intervals. The dotted line is the high-precision PPI solution of the same objective, so a converging solver approaches it from either side. Adam is tuned for functional error here, not accuracy.",
+      "takeaway": "SVRG lowers functional error by orders of magnitude, but accuracy only converges to that of the PPI solution itself; unconverged Adam has higher accuracy at lambda 1 at the cost of 0–4 recall.",
+      "data": "data/fig6_precision_vs_prediction.csv",
+      "sources": [
+        "results/precision_budget/confirm.csv",
+        "results/precision_budget/chosen_lr.json"
+      ]
+    },
+    {
+      "name": "fig7_noise_intervention",
+      "title": "Controlled Adam noise intervention",
+      "caption": "Paired changes relative to gamma=0 (precomputed labelled correction), at 20 update passes. Each comparison fixes the learning rate, initialisation, main minibatch stream and number of Adam updates. Gamma rescales the zero-mean labelled-rectifier sampling noise; gamma=1 recovers the original stochastic gradient. The independent arm draws this noise from a separate minibatch. Bars are per-comparison 95% t intervals over 20 masks, without multiplicity correction. This is an equal-update mechanism experiment, not a compute comparison. It was motivated by earlier inspection of these masks and is exploratory. The results do not separate Adam preconditioning from other noise effects or establish equivalence of the two noise couplings.",
+      "takeaway": "Adding this noise raises overall accuracy but lowers 0–4 recall; optimising more precisely and predicting better are different goals.",
+      "data": "data/fig7_noise_intervention.csv",
+      "sources": [
+        "results/accuracy/adam_noise.csv"
+      ]
+    },
+    {
+      "name": "supplement/s1_ppi_stability",
+      "title": "Stability of the bounded correction",
+      "caption": "Mean accuracy and mean labelled-image logit norm, with pointwise 95% t intervals over masks 100–119. Rates are independently selected on development masks, so this is a tuned-method comparison, not an isolated same-learning-rate causal experiment. The labelled-side KL is clipped at 1 nat before the teacher entropy is added and the result multiplied by T squared. The cap changes the objective and does not preserve the original PPI unbiasedness guarantee. Early accuracy below 80% is outside the displayed range.",
+      "takeaway": "Explains why bounded PPI is the MLP control; the instability of the original PPI objective is reported, not hidden.",
+      "data": "data/s1_ppi_stability.csv",
+      "sources": [
+        "results/mlp/curves.csv",
+        "results/mlp_tune/chosen_lr.json"
+      ]
+    },
+    {
+      "name": "supplement/s2_gradient_variance",
+      "title": "Snapshot variance reduction on the MLP",
+      "caption": "Trace of the covariance of the minibatch update direction (256 labelled + 256 pool images), relative to bounded PPI, measured along the bounded-PPI trajectory. Pool-side and labelled-side corrections subtract the snapshot minibatch term and add its exact full-data mean, so all estimators share the same expectation. Markers are means over 20 masks with 95% t intervals; each mask uses 20 independent minibatch draws. This measures noise only; it is not an accuracy comparison and does not charge the cost of exact means.",
+      "takeaway": "Under MNAR the pool-side snapshot cuts gradient variance by 30–40% and the labelled side barely changes it; under MCAR there is no reduction. Lower variance did not translate into accuracy at equal cost (see the summary tables).",
+      "data": "data/s2_gradient_variance.csv",
+      "sources": [
+        "results/noise/probes.csv"
+      ]
+    },
+    {
+      "name": "supplement/s3_ci_coverage",
+      "title": "Interval coverage at finite optimisation budgets",
+      "caption": "Coverage of nominal 95% PPI intervals for ten mean-centred pool-logit functionals, plugging in the iterate after the stated budget in place of the exact estimate. One teacher (mask 100) is fixed and its labels removed from the population; 200 labelled sets are resampled. Lines are means over resamples with 95% t intervals; the dotted line and grey band are the exact estimate. Learning rates come from the earlier suboptimality-tuned study, not the precision-budget protocol. Under severe MNAR even the exact estimate undercovers because the SE treats estimated BBSE weights as known.",
+      "takeaway": "After 10 passes SVRG matches the coverage of the exact estimate; unconverged Adam and constant-step SGD undercover. Under MNAR the exact estimate itself covers only about 87%.",
+      "data": "data/s3_ci_coverage.csv",
+      "sources": [
+        "results/convex/coverage.csv"
+      ]
+    },
+    {
+      "name": "supplement/s4_precision_tuning",
+      "title": "Complete precision learning-rate search",
+      "caption": "All ten methods use the same score: mean log10(max(functional error / SE, 1e-6)) across four development masks and budgets 5, 10 and 20 passes. Lower is better. Stars indicate one selected learning rate per method and lambda. Boundary choices triggered grid extension on development masks before evaluation on masks 160–179; no final selected rate lies on a grid boundary. Non-finite scores (divergence) are not joined by lines; all candidate scores are included in the figure data. Accuracy-tuning grids remain in results/summary.md.",
+      "takeaway": "All methods are tuned by the same rule, so SVRG's advantage does not come from an unfair learning-rate search.",
+      "data": "data/s4_precision_tuning.csv",
+      "sources": [
+        "results/precision_budget/tuning_scores.csv",
+        "results/precision_budget/chosen_lr.json"
+      ]
+    },
+    {
+      "name": "supplement/s5_objective_reference",
+      "title": "PPI and soft-distillation reference solutions",
+      "caption": "Paired differences between high-precision PPI and soft-distillation solutions on the same masks 120–139, with per-comparison 95% t intervals. Teacher, preprocessing, labelled weights and L2 strength are shared. Soft distillation uses weighted labelled CE plus pool KL with coefficient 1; L2 was selected for PPI, not independently tuned for soft distillation. These are references for different objectives, not equal-budget solver comparisons, accuracy ceilings, or a definitive comparison of optimally tuned estimators.",
+      "takeaway": "The PPI objective itself trades accuracy against 0–4 recall; solving it more precisely need not raise accuracy.",
+      "data": "data/s5_objective_reference.csv",
+      "sources": [
+        "results/accuracy/convex_confirm.csv",
+        "results/accuracy/convex_reference.csv"
+      ]
+    }
+  ],
+  "source_sha256": {
+    "results/mlp/masks.csv": "7cc27a3ba79244eca89168028c4d652f8a488df329bc6bd2a5a8b40d7345c176",
+    "results/mlp/curves.csv": "aa138e276b6b922796769bebedeaaac861a00b6859277c08daab9249af7f5717",
+    "results/mlp_tune/chosen_lr.json": "5e5b13f38fadccb641f020ff6eb47009bad4f9490147d66753116ad799867772",
+    "results/accuracy/pc_confirm.csv": "80c92e12e408454b56d0aaf7daf67f31089fba688401cfdb772980dedae8a4f9",
+    "results/accuracy/pc_chosen_lr.json": "4c53a0fdeb3c0a366fcae48a4352b3939849f68501128a83c5b05d6a36f8867b",
+    "results/accuracy/convex_chosen_lr.json": "b42e60bfe2aa2b2c3352aebf68e2eac8dfb451dbd1bd932db84571163dcc0cff",
+    "results/precision_budget/confirm.csv": "840e1d12005ec73175825cbbeb8f0980e2d115b4926866f711056ea956c419f4",
+    "results/precision_budget/protocol.md": "119363449f8b51e7d79512f0840fc09a28ce465e17bec2bf6638bdae31d3e7e6",
+    "results/precision_budget/chosen_lr.json": "bdbe17b18958e262157c0c52bc440eb7254ed51068e6f9161c7dbb1438813e4a",
+    "results/precision_budget/passes_to_threshold.csv": "7562ea690931e6fb67ca8048aa5fc9d403be0eb387dcca721f300484407c1f63",
+    "results/accuracy/adam_noise.csv": "2deadd4c6517d3654fcf46fce8d2415c2a5a0ed78838954f41aba09de89ab365",
+    "results/noise/probes.csv": "3de574316daa121bc12baa41ecd7db346324ec69641307da73405594beadc36f",
+    "results/convex/coverage.csv": "02492b9085fa4a880c81c35dc776e07d362158d3f14cd1d096f2481cbb8fa0e1",
+    "results/precision_budget/tuning_scores.csv": "a5c81d022e15dd09682ded4102047ff71a6f0f5122e05f119b516085797f5cb7",
+    "results/accuracy/convex_confirm.csv": "5f45c306480c400ec7403b3df177de62a4de18525cb105cd457654576b0bc175",
+    "results/accuracy/convex_reference.csv": "7e3f36c1c5387faeeffd50f71118600e484584dea7bf672ea329c6aa4848f926"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "rule": "min mean log10(max(max_err_over_se, 1e-6)) over dev masks 200-203 and passes 5/10/20; diverged ineligible; ties to smaller lr; grid ends extended (max 3 per end)",
+  "scenario": "mnar_severe",
+  "mu": 0.001,
+  "chosen": {
+    "1": {
+      "svrg": 0.1,
+      "sgd_decay": 0.03,
+      "sgd_avg": 0.03,
+      "adam": 0.0003,
+      "sgd_decay_pc": 0.1,
+      "adam_pc": 0.0003,
+      "sgd_avg_pc": 0.3,
+      "sgd_decay_pcall": 0.1,
+      "adam_pcall": 0.0003,
+      "sgd_avg_pcall": 0.3
+    },
+    "0.5": {
+      "svrg": 0.03,
+      "sgd_decay": 0.03,
+      "sgd_avg": 0.03,
+      "adam": 0.0001,
+      "sgd_decay_pc": 0.03,
+      "adam_pc": 0.0003,
+      "sgd_avg_pc": 0.03,
+      "sgd_decay_pcall": 0.03,
+      "adam_pcall": 0.0003,
+      "sgd_avg_pcall": 0.03
+    }
+  },
+  "still_at_grid_end": {
+    "1": [],
+    "0.5": []
+  },
+  "extensions": {
+    "1|sgd_decay": {
+      "low": 2,
+      "high": 0
+    },
+    "0.5|svrg": {
+      "low": 1,
+      "high": 0
+    },
+    "0.5|sgd_decay": {
+      "low": 2,
+      "high": 0
+    },
+    "0.5|adam": {
+      "low": 1,
+      "high": 0
+    }
+  }
+}

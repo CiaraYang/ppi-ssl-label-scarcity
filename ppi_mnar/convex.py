@@ -42,6 +42,10 @@ TUNE_PASSES = 10.0
 # last so that the random streams of the other solvers (seeded by their index) are unchanged.
 SOLVERS = ("sgd_const", "sgd_decay", "adam", "svrg", "sgd_avg")
 BASE_SOLVERS = SOLVERS[:4]
+# "_pc" / "_pcall" variants: the same update rule with theta-free parts of the gradient precomputed (Problem.const_grad).
+# Kept out of SOLVERS so existing cache fingerprints and random streams are unchanged; each shares its base solver's
+# random stream (common random numbers).
+PC_SOLVERS = tuple(f"{b}_{v}" for v in ("pc", "pcall") for b in ("sgd_decay", "adam", "sgd_avg"))
 LR_GRID = {"sgd_const": (0.003, 0.01, 0.03, 0.1, 0.3), "sgd_decay": (0.1, 0.3, 1.0, 3.0, 10.0),
            "adam": (3e-4, 1e-3, 3e-3, 1e-2), "svrg": (0.1, 0.3, 1.0, 3.0), "sgd_avg": (0.003, 0.01, 0.03, 0.1, 0.3)}
 AVG_BURN_IN = 1.0
@@ -86,6 +90,7 @@ class Problem:
         self.scale_lab, self.scale_pool = self.M * self.w / self.W, self.M / self.N
         self.Xt, self.yt = Xt, yt
         self.val = None     # optional (Xv, yv, weights) for weighted validation accuracy
+        self._c = {}
 
     def loss(self, th):
         zl, zp = self.Xl @ th.T, self.X @ th.T
@@ -110,6 +115,33 @@ class Problem:
         if len(pool):
             g += self.scale_pool * self.a_pool * (softmax(self.X[pool] @ th.T) - self.Q[pool]).T @ self.X[pool]
         return g / len(items) + self.mu * th
+
+    def const_grad(self, variant):
+        """Theta-free parts of the full gradient. Residuals are a_lab (p - y) - a_qlab (p - q) = (a_lab - a_qlab)(p - y)
+        + a_qlab (q - y) on labelled items and a_pool (p - q) on pool items.
+        pc:    the labelled rectifier a_qlab (q - y) x (at lambda 1 the whole labelled term).
+        pcall: every theta-free term, i.e. also -a_lab y x on labelled and -a_pool q x on pool items.
+        Computing either touches the items once."""
+        if variant not in self._c:
+            c = (self.w[:, None] * self.a_qlab * (self.Ql - self.Y)).T @ self.Xl / self.W
+            if variant == "pcall":
+                c = (self.w[:, None] * (self.a_qlab * self.Ql - self.a_lab * self.Y)).T @ self.Xl / self.W \
+                    - self.a_pool * self.Q.T @ self.X / self.N
+            self._c[variant] = c
+        return self._c[variant]
+
+    def batch_grad_pc(self, th, items, variant="pc"):
+        """Unbiased minibatch gradient of the same objective with the same uniform sampler and scaling as batch_grad:
+        only the theta-dependent part is sampled, const_grad(variant) is added exactly."""
+        lab, pool = items[items < self.n], items[items >= self.n] - self.n
+        g = np.zeros_like(th)
+        if len(lab) and self.a_lab != self.a_qlab:
+            r = softmax(self.Xl[lab] @ th.T) - (0.0 if variant == "pcall" else self.Y[lab])
+            g += ((self.a_lab - self.a_qlab) * self.scale_lab[lab, None] * r).T @ self.Xl[lab]
+        if len(pool):
+            r = softmax(self.X[pool] @ th.T) - (0.0 if variant == "pcall" else self.Q[pool])
+            g += self.scale_pool * self.a_pool * r.T @ self.X[pool]
+        return g / len(items) + self.const_grad(variant) + self.mu * th
 
     def hvp(self, th, v):
         out = self.mu * v
@@ -141,6 +173,10 @@ def exact(problem):
     res = minimize(f, np.zeros(np.prod(shape)), jac=True, method="L-BFGS-B",
                    options={"maxiter": 20000, "gtol": 1e-10, "ftol": 1e-16, "maxcor": 30})
     th = res.x.reshape(shape)
+    gnorm = float(np.linalg.norm(problem.full_grad(th)))
+    # strong convexity (mu > 0): f(th) - f* <= |grad f(th)|^2 / (2 mu)
+    problem.exact_info = {"lbfgs_success": bool(res.success), "lbfgs_message": str(res.message), "lbfgs_iterations": int(res.nit),
+                          "grad_norm": gnorm, "gap_bound": gnorm ** 2 / (2 * problem.mu)}
     return th, float(problem.loss(th))
 
 
@@ -179,10 +215,13 @@ def standard_errors(problem, th, vs):
 
 
 def solve(problem, solver, lr, seed, th_hat, f_hat, funcs, ses, grid=GRID, keep_theta=False):
+    solver, _, pc = solver.partition("_pc")
+    pc = "pc" + pc if _ else None
     rng = np.random.default_rng([seed, 4040, SOLVERS.index(solver)])
     th = np.zeros_like(th_hat)
     M, b = problem.M, BATCH
     work, rows, gi, step, inner = 0.0, [], 0, 0, 0
+    grad = (lambda t, i: problem.batch_grad_pc(t, i, pc)) if pc else problem.batch_grad
     m1 = v1 = snap = mu_snap = avg = None
     n_avg = 0
     targets = [g * M for g in grid]
@@ -192,13 +231,19 @@ def solve(problem, solver, lr, seed, th_hat, f_hat, funcs, ses, grid=GRID, keep_
         while gi < len(targets) and work >= targets[gi]:
             cur = avg if (solver == "sgd_avg" and avg is not None) else th
             err = np.abs((funcs * (cur - th_hat)).sum((1, 2))) / ses
-            row = {"passes": grid[gi], "suboptimality": max(float(problem.loss(cur) - f_hat), 0.0),
+            gap = float(problem.loss(cur) - f_hat)
+            row = {"passes": grid[gi], "suboptimality": max(gap, 0.0), "objective_gap_signed": gap,
                    "max_err_over_se": float(err.max()), **problem.test_metrics(cur)}
             if keep_theta:
                 row["theta"] = cur.copy()
             rows.append(row)
             gi += 1
 
+    if pc:
+        problem.const_grad(pc)
+        work += M     # precomputing the constant part is charged one effective pass
+        record()
+    work0 = work      # averaging burn-in counts update passes only
     while gi < len(targets):
         if solver == "svrg" and (snap is None or inner >= 2 * M):
             snap, mu_snap, inner = th.copy(), problem.full_grad(th), 0
@@ -213,11 +258,11 @@ def solve(problem, solver, lr, seed, th_hat, f_hat, funcs, ses, grid=GRID, keep_
             work += 2 * b
             inner += b
         else:
-            g = problem.batch_grad(th, items)
+            g = grad(th, items)
             work += b
             if solver in ("sgd_const", "sgd_avg"):
                 th = th - lr * g
-                if solver == "sgd_avg" and work >= AVG_BURN_IN * M:
+                if solver == "sgd_avg" and work - work0 >= AVG_BURN_IN * M:
                     n_avg += 1
                     avg = th.copy() if avg is None else avg + (th - avg) / n_avg
             elif solver == "sgd_decay":
