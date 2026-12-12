@@ -1,12 +1,12 @@
 """Supplementary MLP study: delayed snapshot start.
 
-Bounded PPI at 16x for the first DELAY_START updates, then branch into bounded PPI, the standard snapshot or the light
+PPI at 16x for the first DELAY_START updates, then branch into PPI, the standard snapshot or the light
 snapshot, each with lr_after in DELAY_LRS chosen by validation accuracy (updates 200/350/500, development masks). The
-bounded-PPI branch may lower its learning rate too, so a gain cannot come from the learning-rate drop alone. The cost of
+PPI branch may lower its learning rate too, so a gain cannot come from the learning-rate drop alone. The cost of
 the first DELAY_START updates and of every snapshot refresh is counted.
 
 delayed_tune    choose lr_after per branch on development masks 200-203
-delayed_study   the chosen branches on study masks 100-119; paired differences vs the bounded-PPI branch
+delayed_study   the chosen branches on study masks 100-119; paired differences vs the PPI branch
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ def delayed_points(n, arms=DELAY_ARMS, refresh=M.REFRESH):
 
 
 def delayed_mask(scenario, seed, combos, refresh=M.REFRESH):
-    """combos: (arm, lr_after) pairs; bounded PPI branches are also evaluated at matched-gradient checkpoints."""
+    """combos: (arm, lr_after) pairs; PPI branches are also evaluated at matched-gradient checkpoints."""
     C.configure_threads(1)
     case = C.mask_case(scenario, seed)
     n = len(case["train"])
@@ -73,7 +73,7 @@ def delayed_tune(jobs_n=8):
 
 
 def delayed_paired(d, chosen, metric="accuracy_pct"):
-    """Snapshot branch minus bounded-PPI branch (each at its chosen lr_after), same updates and same gradients."""
+    """Snapshot branch minus PPI branch (each at its chosen lr_after), same updates and same gradients."""
     from ppi_mnar import runs
     out = []
     for control_lr in sorted({chosen["ppi"], 16}):

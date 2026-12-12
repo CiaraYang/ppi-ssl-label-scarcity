@@ -128,10 +128,21 @@ def mnist():
     return _DATA
 
 
-def reveal(labels, scenario, seed):
+def reveal(labels, scenario, seed, label_fraction=None):
     """Indices of revealed labels and per-image inclusion probabilities (the simulator's only use of Y)."""
     n = len(labels)
     rng = np.random.default_rng(np.random.SeedSequence([seed, 7730]))
+    if label_fraction is not None:
+        if not 0 < label_fraction <= 1:
+            raise ValueError("label_fraction must be in (0, 1].")
+        if scenario not in SCENARIOS:
+            raise ValueError(scenario)
+        score = np.where(labels < 5, MNAR_RATIO, 1.0) if scenario == "mnar_severe" else np.ones(n)
+        pi = label_fraction * n * score / score.sum()
+        if pi.max() > 1:
+            raise ValueError("Requested fraction is incompatible with the MNAR inclusion ratio.")
+        # One uniform per image, shared across fractions. No class-based repair/redraw.
+        return np.flatnonzero(rng.random(n) < pi), pi
     if scenario == "mcar":
         pi = np.full(n, LABEL_BUDGET / n)
         visible = rng.choice(n, LABEL_BUDGET, replace=False)
@@ -144,9 +155,14 @@ def reveal(labels, scenario, seed):
     return np.asarray(visible), pi
 
 
-def split(scenario, seed):
+def split(scenario, seed, label_fraction=None):
     """(training-label indices, validation-label indices), both sorted."""
-    visible, _ = reveal(mnist()["labels"], scenario, seed)
+    visible, _ = reveal(mnist()["labels"], scenario, seed, label_fraction)
+    if label_fraction is not None:
+        # The role is fixed by image ID and seed, before revealing labels. Thus train
+        # and validation are separately nested, disjoint at every fraction.
+        is_val = np.random.default_rng([seed, 6060]).random(len(mnist()["labels"])) < VAL_FRACTION
+        return visible[~is_val[visible]], visible[is_val[visible]]
     order = np.random.default_rng([seed, 6060]).permutation(len(visible))
     n_val = int(round(VAL_FRACTION * len(visible)))
     return np.sort(visible[order[n_val:]]), np.sort(visible[order[:n_val]])
@@ -201,15 +217,19 @@ def predict(model, images, batch=1024):
     return torch.cat([model(to_x(images, torch.arange(s, min(len(images), s + batch)))) for s in range(0, len(images), batch)])
 
 
-def teacher_logits(scenario, seed):
+def teacher_logits(scenario, seed, label_fraction=None):
     """Out-of-fold logits for all 60,000 pool images; cached under cache/teachers."""
     data = mnist()
-    train_labels, _ = split(scenario, seed)
-    folder = CACHE_DIR / "teachers"
+    train_labels, _ = split(scenario, seed, label_fraction)
+    folder = (CACHE_DIR / "teachers" if label_fraction is None else
+              CACHE_DIR / "label_fraction_v1" / f"fraction_{label_fraction:.6f}" / "teachers")
     folder.mkdir(parents=True, exist_ok=True)
     path, meta = folder / f"{scenario}_{seed}.pt", folder / f"{scenario}_{seed}.json"
     key = {"scenario": scenario, "seed": seed, "folds": FOLDS, "fold_seed": FOLD_SEED, "teacher": TEACHER,
            "train_labels_sha256": digest(train_labels.astype("<i8"))}
+    if label_fraction is not None:
+        key.update(label_fraction=label_fraction, split_version="nested_image_roles_v1",
+                   images_sha256=digest(data["images"].numpy()), labels_sha256=digest(data["labels"]))
     if path.is_file() and meta.is_file():
         record = json.loads(meta.read_text(encoding="utf-8"))
         if record["key"] != key:
@@ -238,12 +258,12 @@ def teacher_logits(scenario, seed):
     return logits, record
 
 
-def mask_case(scenario, seed):
+def mask_case(scenario, seed, label_fraction=None):
     """Everything a study needs for one mask."""
     data = mnist()
     images, labels = data["images"], data["labels"]
-    train_labels, val_labels = split(scenario, seed)
-    logits, record = teacher_logits(scenario, seed)
+    train_labels, val_labels = split(scenario, seed, label_fraction)
+    logits, record = teacher_logits(scenario, seed, label_fraction)
     prior = bbse_prior(logits, train_labels, labels)
     val_w = class_weights(prior, labels[val_labels]) if scenario != "mcar" else torch.ones(len(val_labels))
     return {"scenario": scenario, "seed": seed, "images": images, "labels": labels, "teacher": logits,

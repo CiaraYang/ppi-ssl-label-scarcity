@@ -1,0 +1,6 @@
+{
+  "phase": "failed",
+  "pid": 83552,
+  "utc": "2026-12-10T02:30:05.752708+00:00",
+  "error": "Frozen study protocol/source changed. Use a new version/output directory; do not mix results."
+}

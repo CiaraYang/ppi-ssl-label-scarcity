@@ -5,13 +5,13 @@ EVAL_EVERY updates up to LAST_UPDATE (test metrics, weighted validation accuracy
 
 Base arms
     soft_distill    CE(lab) + beta KD(pool)
-    ppi_unbounded   CE(lab) - beta KD(lab) + beta KD(pool)                     original PPI (no lower bound)
-    ppi             CE(lab) - beta KDcap(lab) + beta KD(pool)                  bounded PPI (labelled KL <= 1 nat)
-SVRG snapshots (base = bounded PPI; snapshot refreshed every REFRESH updates)
+    ppi_unbounded   CE(lab) - beta KD(lab) + beta KD(pool)                     unclipped PPI (no lower bound)
+    ppi             CE(lab) - beta KDcap(lab) + beta KD(pool)                  PPI (labelled KL clipped at 1 nat)
+SVRG snapshots (base = PPI; snapshot refreshed every REFRESH updates)
     snapshot_standard    grad CE(lab; theta) + beta [A(snap) - grad KDcap(lab[:256]; snap)], anchor A on 1,500 pool images
     snapshot_light       same with a 160-image labelled correction and a 1,050-image anchor
-    svrg_pool       bounded PPI - beta (grad KD(pool; snap) - A(snap))         textbook SVRG on the pool term
-    labelled_svrg   bounded PPI - (grad r(lab; snap) - Rbar(snap)), Rbar = rectifier over all training labels
+    svrg_pool       PPI - beta (grad KD(pool; snap) - A(snap))         textbook SVRG on the pool term
+    labelled_svrg   PPI - (grad r(lab; snap) - Rbar(snap)), Rbar = rectifier over all training labels
 Cost (per-image gradients): base arms 512 per update; snapshot_standard 512 (+1,500 per refresh); snapshot_light 416
 (+1,050); svrg_pool 768 (+1,500); labelled_svrg 768 (+n labels). Same-budget comparisons use the
 control evaluated at exactly floor(arm's cumulative gradients / 512) updates.
@@ -36,7 +36,7 @@ HORIZONS = (200, 350, 500)
 REFRESH = 11
 SNAPSHOT_ARMS = ("snapshot_standard", "snapshot_light", "svrg_pool", "labelled_svrg")
 # Adam learning-rate multipliers of BASE_LR tried on the development masks; every arm except the original
-# (unbounded) PPI, which diverges above 1x, gets the same widened grid so that no arm is tuned more than another.
+# unclipped PPI, which diverges above 1x, gets the same widened grid so that no arm is tuned more than another.
 LR_GRID = (1, 2, 4, 8, 16, 32, 64)
 TUNE_GRID = {"soft_distill": LR_GRID, "ppi": LR_GRID, "ppi_unbounded": (1, 2, 4, 8, 16),
              **{arm: LR_GRID for arm in SNAPSHOT_ARMS}}
@@ -60,7 +60,7 @@ def work_after(arm, step, n):
 
 
 def work_delayed(arm, step, n, start=0, refresh=REFRESH):
-    """Per-image gradients after step updates when bounded PPI runs for the first start updates and arm afterwards."""
+    """Per-image gradients after step updates when PPI runs for the first start updates and arm afterwards."""
     if step <= start:
         return 2 * C.BATCH * step
     k = step - start
@@ -110,7 +110,7 @@ def diagnostics(model, images, teacher, positions, labels):
 def train(case, arm, lr, checkpoints, seed=None, start=0, lr_after=None, refresh=REFRESH):
     """Train one arm; return one row per checkpoint.
 
-    start > 0: bounded PPI at lr for the first start updates, then arm with the Adam learning rate set to lr_after
+    start > 0: PPI at lr for the first start updates, then arm with the Adam learning rate set to lr_after
     (model and Adam state carried over, beta keeps following the total update count, snapshots refreshed every
     refresh updates counted from the switch). start = 0 is the original single-phase run."""
     if arm not in ARMS:

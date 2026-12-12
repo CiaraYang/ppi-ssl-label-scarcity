@@ -57,7 +57,7 @@ def noise_table(R):
     if not p.is_file():
         return []
     n = pd.read_csv(p)
-    return ["\n## MLP gradient noise: tr Cov relative to bounded PPI (mean over study masks)\n\n",
+    return ["\n## MLP gradient noise: tr Cov relative to PPI (mean over study masks)\n\n",
             md(n[n.estimator != "ppi"].pivot_table(index=["scenario", "estimator"], columns="updates", values="ratio_to_ppi").round(2))]
 
 
@@ -68,8 +68,8 @@ def delayed_tables(R):
     chosen = json.loads((R / "accuracy" / "delayed_chosen_lr.json").read_text(encoding="utf-8"))
     d = pd.read_csv(p)
     d = d[d.metric.isin(("accuracy_pct", "low_group_recall_pct"))]
-    out = [f"\n## MLP delayed snapshot (study masks): branch minus bounded-PPI branch (pp)\n\n"
-           f"{chosen['start']} shared bounded-PPI updates, then branch. lr_after chosen on development masks: "
+    out = [f"\n## MLP delayed snapshot (study masks): branch minus PPI branch (pp)\n\n"
+           f"{chosen['start']} shared PPI updates, then branch. lr_after chosen on development masks: "
            f"{json.dumps(chosen['chosen'])}. Control branch lr_after in the column.\n\n"]
     rows = []
     for (scen, arm, ctrl, cond, metric), g in d.groupby(["scenario", "arm", "control_lr_after", "condition", "metric"]):

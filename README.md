@@ -14,7 +14,7 @@ CS 680 project on MNIST with scarce, class-dependent missing labels.
 
 ### Findings supported by the current experiments
 
-1. **MLP:** standard/light stale snapshots do not give a consistent accuracy gain at equal gradient cost. Bounded PPI and soft distillation are competitive under both MCAR and severe MNAR. The labelled-only cap changes the PPI objective; it is a stability intervention, not an unbiasedness guarantee.
+1. **MLP:** standard/light stale snapshots do not give a consistent accuracy gain at equal gradient cost. PPI and soft distillation are competitive under both MCAR and severe MNAR. The labelled-only cap changes the PPI objective; it is a stability intervention, not an unbiasedness guarantee.
 2. **Accuracy-tuned logistic PPI:** precomputing the parameter-free labelled correction closes much of SVRG's accuracy lead over ordinary SGD. On masks 140–159 at lambda 0.5, SVRG minus averaged SGD + PC is −0.09 pp at 20 passes and +0.05 pp at 50. This does not establish that the two algorithms are universally equivalent.
 3. **Precision-tuned logistic PPI:** on new masks 160–179, only SVRG reaches both strictest thresholds (0.03 estimated SE and objective gap 1e-5) within 50 passes, on 20/20 masks at each lambda. At lambda 1, averaged SGD + PC is cheaper at looser thresholds. At lambda 0.5, SVRG reaches every prespecified threshold sooner in median budget. These statements are restricted to the tested methods, grids and budget.
 4. **Prediction and optimisation differ:** at lambda 1, precision-tuned SVRG and averaged SGD + PC both have about 84.05% accuracy even though their optimisation errors differ greatly. A controlled Adam experiment shows that adding labelled-rectifier noise can improve overall accuracy while lowering recall on digits 0–4. It does not isolate Adam preconditioning from generic noise effects.
@@ -41,7 +41,7 @@ PC means the labelled parameter-free correction is precomputed. PC-all precomput
 | [5 — Precision cost](figures/fig5_precision_thresholds.pdf) | How much computation is needed at loose versus strict thresholds, and how many masks reach them? |
 | [6 — Precision vs prediction](figures/fig6_precision_vs_prediction.pdf) | Does a more precise solution predict better? Accuracy and 0–4 recall against functional error. |
 | [7 — Noise intervention](figures/fig7_noise_intervention.pdf) | Why can less precise optimisation classify better overall? Accuracy and 0–4 recall are shown together. |
-| [S1 — Stability](figures/supplement/s1_ppi_stability.pdf) | Why is bounded PPI the MLP control? |
+| [S1 — Stability](figures/supplement/s1_ppi_stability.pdf) | Why does PPI on the MLP clip the labelled KL? |
 | [S2 — Gradient noise](figures/supplement/s2_gradient_variance.pdf) | Do MLP snapshots actually reduce gradient variance, and on which side of the PPI gradient? |
 | [S3 — Interval coverage](figures/supplement/s3_ci_coverage.pdf) | Do PPI intervals at a finite budget keep their coverage? From the earlier precision study. |
 | [S4 — Precision tuning](figures/supplement/s4_precision_tuning.pdf) | Were all ten methods tuned by the same rule, including grid extensions? |
@@ -69,7 +69,7 @@ The label masks differ, but all cohorts share MNIST; they are not independent da
 
 ### Objectives and compute accounting
 
-**MLP:** 784–1000–500–100–10 with Adam, batches of 256 labelled and 256 pool images, T=1.5. Gradient is supervised CE plus beta times (pool KD minus labelled KD), with beta ramping to `0.42 * (1 - n/N)` in 55 updates. Bounded PPI clips the labelled **KL to 1 nat before adding teacher entropy and multiplying by T²**. Standard/light snapshots evaluate auxiliary gradients at stale parameters; they are distinct from canonical convex SVRG. Their anchor/refresh costs are counted. At a snapshot's budget B, the control is evaluated at `floor(B/512)` updates.
+**MLP:** 784–1000–500–100–10 with Adam, batches of 256 labelled and 256 pool images, T=1.5. Gradient is supervised CE plus beta times (pool KD minus labelled KD), with beta ramping to `0.42 * (1 - n/N)` in 55 updates. Throughout, MLP PPI clips the labelled **KL to 1 nat before adding teacher entropy and multiplying by T²**. Standard/light snapshots evaluate auxiliary gradients at stale parameters; they are distinct from canonical convex SVRG. Their anchor/refresh costs are counted. At a snapshot's budget B, the control is evaluated at `floor(B/512)` updates.
 
 **Logistic PPI:** unit-norm pixels plus bias, L2 mu=0.001, lambda=0.5 or 1, batch 8. The finite sum has M=n+N items, sampled uniformly. One effective pass is M per-item gradient evaluations. SVRG pays two gradients per sampled item and M for a full snapshot after every 2M inner samples. PC is conservatively charged one pass up front, although labelled-only PC reads only n examples. Counts exclude shared teacher training and evaluation; they are not wall-clock measurements.
 
@@ -119,3 +119,32 @@ The saved `results/convex/settings.json` supplies mu to the logistic studies. `p
 | `report_checks.py` | Read-only numerical, pairing, censoring and provenance checks |
 
 Superseded figure files/generators are removed. Older exploratory MLP results remain under [results/archive](results/archive/retired_mlp_arms/README.md). The pre-reorganisation `legacy/` tree is local-only; its retired source is compressed separately, while its original experiment outputs and notes remain available. Neither the active training implementations nor the raw result rows are pruned according to whether a method won.
+
+## Label-budget sensitivity extension (new; separate outputs)
+
+`python run.py label_fraction --jobs 4` runs severe MNAR at expected revealed fractions
+**1%, 5%, 10%, 20%**. Each fraction has separately nested train and validation sets,
+its own train-label-only OOF teacher, a common previously dev-selected mu=0.001, and precision-tuned learning
+rates for all ten solvers. The teacher uses fixed steps, not fixed epochs. Existing
+MLP/MCAR/soft-distillation evidence is retained; this extension is logistic-only.
+
+The configuration and source hashes are frozen before evaluation in
+`results/label_fraction/protocol.json`. Development masks remain 200–203; new
+sensitivity-evaluation masks are 180–199. This is a follow-up study motivated by
+previous results. The 5% split here is newly nested and must not be silently mixed
+with the archived 5% split. The pipeline resumes matching caches; a changed source
+or protocol is rejected. Results, masks, tuning candidates, chosen rates, threshold
+counts, paired intervals and a sensitivity figure go under `results/label_fraction/`.
+
+At 1%, validation may omit classes: the validation score then describes represented
+classes and is noisy. Training-class absence is recorded as an ineligible BBSE case,
+without label-based redraws. Report planned and eligible denominators. Between-fraction
+paired comparisons must use the common eligible seeds. Estimated SE is a diagnostic
+scale, not a calibrated MNAR coverage guarantee. Effective passes are within-objective
+compute units; use the saved `items_per_pass`/`nominal_gradient_budget` to compare
+absolute item counts between fractions.
+
+The run is complete (20 masks per fraction). `python run.py label_fraction_plot` redraws,
+from the saved results only, `passes_vs_fraction` (median passes until the error stays
+below 0.1 / 0.03 SE), `accuracy_vs_fraction` (test accuracy and 0-4 recall at 50 passes),
+`label_fraction_precision` (full convergence curves) and `teacher_quality.csv/.md`.

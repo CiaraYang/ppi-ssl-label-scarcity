@@ -2,7 +2,7 @@
 
 SCEN = {"mnar_severe": "Severe MNAR", "mcar": "MCAR"}
 NAME = {
-    "soft_distill": "Soft distillation", "ppi": "Bounded PPI", "ppi_unbounded": "Original PPI",
+    "soft_distill": "Soft distillation", "ppi": "PPI", "ppi_unbounded": "Unclipped PPI",
     "snapshot_standard": "Standard snapshot", "snapshot_light": "Light snapshot",
     "svrg_pool": "Pool-side SVRG", "labelled_svrg": "Labelled-side SVRG",
     "sgd_const": "SGD (constant step)", "sgd_decay": "SGD (decaying step)",
