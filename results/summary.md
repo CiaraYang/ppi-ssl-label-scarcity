@@ -195,7 +195,7 @@ Mean validation accuracy (%) at updates 200/350/500, both scenarios; rule: max m
 | soft_distill      |           95.38 |           95.74 |           96    |            96.34 |                  89.65 |                  89.61 |                  89.93 |                   90.17 |
 | svrg_pool         |           94.71 |           95.13 |           95.47 |            95.86 |                  89.3  |                  89.2  |                  89.77 |                   89.79 |
 
-## MLP: accuracy difference vs Bounded PPI (pp, study masks)
+## MLP: accuracy difference vs PPI (pp, study masks)
 
 same budget = control evaluated at floor(arm's per-image gradients / 512) updates.
 
@@ -203,7 +203,7 @@ same budget = control evaluated at floor(arm's per-image gradients / 512) update
 |:------------|:-------------------|:-------------|:-----------------------------|:-----------------------------|:-----------------------------|
 | MCAR        | Labelled-side SVRG | same budget  | -0.71 [-0.96, -0.45] (1/20)  | -0.45 [-0.57, -0.33] (1/20)  | -0.51 [-0.64, -0.39] (0/20)  |
 | MCAR        | Labelled-side SVRG | same updates | -0.22 [-0.47, +0.03] (7/20)  | -0.02 [-0.18, +0.15] (9/20)  | -0.18 [-0.32, -0.03] (4/20)  |
-| MCAR        | Original PPI       | same updates | -3.65 [-3.84, -3.45] (0/20)  | -2.94 [-3.10, -2.77] (0/20)  | -3.01 [-3.17, -2.85] (0/20)  |
+| MCAR        | Unclipped PPI      | same updates | -3.65 [-3.84, -3.45] (0/20)  | -2.94 [-3.10, -2.77] (0/20)  | -3.01 [-3.17, -2.85] (0/20)  |
 | MCAR        | Light snapshot     | same budget  | -2.29 [-2.50, -2.09] (0/20)  | -2.01 [-2.33, -1.69] (0/20)  | -1.68 [-1.94, -1.42] (0/20)  |
 | MCAR        | Light snapshot     | same updates | -2.29 [-2.50, -2.08] (0/20)  | -2.01 [-2.33, -1.69] (0/20)  | -1.68 [-1.94, -1.42] (0/20)  |
 | MCAR        | Standard snapshot  | same budget  | -2.19 [-2.40, -1.98] (0/20)  | -2.02 [-2.34, -1.70] (0/20)  | -1.47 [-1.72, -1.22] (0/20)  |
@@ -213,7 +213,7 @@ same budget = control evaluated at floor(arm's per-image gradients / 512) update
 | MCAR        | Pool-side SVRG     | same updates | -0.51 [-0.71, -0.31] (2/20)  | -0.50 [-0.68, -0.33] (2/20)  | -0.59 [-0.71, -0.46] (0/20)  |
 | Severe MNAR | Labelled-side SVRG | same budget  | -0.20 [-0.75, +0.35] (9/20)  | -0.50 [-0.84, -0.15] (4/20)  | -0.15 [-0.54, +0.24] (9/20)  |
 | Severe MNAR | Labelled-side SVRG | same updates | -0.02 [-0.41, +0.37] (9/20)  | -0.13 [-0.50, +0.23] (10/20) | -0.08 [-0.34, +0.17] (11/20) |
-| Severe MNAR | Original PPI       | same updates | -1.49 [-1.97, -1.01] (2/20)  | -1.10 [-1.52, -0.69] (3/20)  | -1.33 [-1.70, -0.96] (0/20)  |
+| Severe MNAR | Unclipped PPI      | same updates | -1.49 [-1.97, -1.01] (2/20)  | -1.10 [-1.52, -0.69] (3/20)  | -1.33 [-1.70, -0.96] (0/20)  |
 | Severe MNAR | Light snapshot     | same budget  | -2.83 [-4.21, -1.44] (2/20)  | -1.55 [-2.59, -0.51] (5/20)  | -0.55 [-1.08, -0.02] (6/20)  |
 | Severe MNAR | Light snapshot     | same updates | -2.89 [-4.23, -1.55] (1/20)  | -1.55 [-2.59, -0.51] (5/20)  | -0.55 [-1.08, -0.02] (6/20)  |
 | Severe MNAR | Standard snapshot  | same budget  | -3.57 [-5.04, -2.11] (1/20)  | -1.13 [-1.93, -0.34] (5/20)  | -0.05 [-0.66, +0.56] (8/20)  |
@@ -230,8 +230,8 @@ same budget = control evaluated at floor(arm's per-image gradients / 512) update
 |:------------|:-------------------|:-------------|:----------------------------|:-----------------------------|:-----------------------------|
 | MCAR        | Labelled-side SVRG | same budget  | -0.95 [-1.23, -0.67] (1/20) | -0.54 [-0.72, -0.37] (1/20)  | -0.50 [-0.65, -0.35] (0/20)  |
 | MCAR        | Labelled-side SVRG | same updates | -0.38 [-0.57, -0.18] (4/20) | -0.13 [-0.31, +0.05] (8/20)  | -0.12 [-0.25, +0.01] (7/20)  |
-| MCAR        | Bounded PPI        | same updates | -0.16 [-0.32, +0.01] (6/20) | -0.11 [-0.25, +0.02] (7/20)  | +0.05 [-0.09, +0.20] (12/20) |
-| MCAR        | Original PPI       | same updates | -3.81 [-3.99, -3.62] (0/20) | -3.05 [-3.22, -2.88] (0/20)  | -2.96 [-3.09, -2.82] (0/20)  |
+| MCAR        | PPI                | same updates | -0.16 [-0.32, +0.01] (6/20) | -0.11 [-0.25, +0.02] (7/20)  | +0.05 [-0.09, +0.20] (12/20) |
+| MCAR        | Unclipped PPI      | same updates | -3.81 [-3.99, -3.62] (0/20) | -3.05 [-3.22, -2.88] (0/20)  | -2.96 [-3.09, -2.82] (0/20)  |
 | MCAR        | Light snapshot     | same budget  | -2.46 [-2.67, -2.25] (0/20) | -2.12 [-2.43, -1.82] (0/20)  | -1.63 [-1.89, -1.36] (0/20)  |
 | MCAR        | Light snapshot     | same updates | -2.45 [-2.65, -2.26] (0/20) | -2.12 [-2.43, -1.82] (0/20)  | -1.63 [-1.89, -1.36] (0/20)  |
 | MCAR        | Standard snapshot  | same budget  | -2.37 [-2.51, -2.23] (0/20) | -2.14 [-2.42, -1.85] (0/20)  | -1.54 [-1.77, -1.31] (0/20)  |
@@ -240,8 +240,8 @@ same budget = control evaluated at floor(arm's per-image gradients / 512) update
 | MCAR        | Pool-side SVRG     | same updates | -0.67 [-0.94, -0.40] (2/20) | -0.62 [-0.81, -0.42] (1/20)  | -0.53 [-0.69, -0.38] (1/20)  |
 | Severe MNAR | Labelled-side SVRG | same budget  | -0.41 [-1.05, +0.22] (6/20) | -0.32 [-0.75, +0.11] (9/20)  | -0.42 [-0.87, +0.03] (6/20)  |
 | Severe MNAR | Labelled-side SVRG | same updates | -0.16 [-0.58, +0.27] (9/20) | +0.01 [-0.29, +0.30] (10/20) | -0.16 [-0.37, +0.05] (7/20)  |
-| Severe MNAR | Bounded PPI        | same updates | -0.13 [-0.47, +0.20] (7/20) | +0.14 [-0.21, +0.49] (12/20) | -0.08 [-0.36, +0.21] (9/20)  |
-| Severe MNAR | Original PPI       | same updates | -1.62 [-2.20, -1.04] (0/20) | -0.97 [-1.23, -0.71] (0/20)  | -1.41 [-1.79, -1.03] (1/20)  |
+| Severe MNAR | PPI                | same updates | -0.13 [-0.47, +0.20] (7/20) | +0.14 [-0.21, +0.49] (12/20) | -0.08 [-0.36, +0.21] (9/20)  |
+| Severe MNAR | Unclipped PPI      | same updates | -1.62 [-2.20, -1.04] (0/20) | -0.97 [-1.23, -0.71] (0/20)  | -1.41 [-1.79, -1.03] (1/20)  |
 | Severe MNAR | Light snapshot     | same budget  | -2.85 [-4.33, -1.36] (2/20) | -1.41 [-2.35, -0.48] (4/20)  | -0.63 [-1.21, -0.05] (6/20)  |
 | Severe MNAR | Light snapshot     | same updates | -3.02 [-4.40, -1.64] (2/20) | -1.41 [-2.35, -0.48] (4/20)  | -0.63 [-1.21, -0.05] (6/20)  |
 | Severe MNAR | Standard snapshot  | same budget  | -3.79 [-5.26, -2.31] (2/20) | -1.47 [-2.25, -0.69] (4/20)  | -0.29 [-0.80, +0.22] (8/20)  |
@@ -249,7 +249,7 @@ same budget = control evaluated at floor(arm's per-image gradients / 512) update
 | Severe MNAR | Pool-side SVRG     | same budget  | -0.55 [-1.07, -0.03] (6/20) | -0.82 [-1.26, -0.38] (4/20)  | -0.54 [-0.88, -0.20] (4/20)  |
 | Severe MNAR | Pool-side SVRG     | same updates | -0.35 [-0.88, +0.19] (6/20) | -0.40 [-0.86, +0.05] (4/20)  | -0.16 [-0.49, +0.17] (8/20)  |
 
-## MLP: recall on digits 0-4 difference vs Bounded PPI (pp, study masks)
+## MLP: recall on digits 0-4 difference vs PPI (pp, study masks)
 
 same budget = control evaluated at floor(arm's per-image gradients / 512) updates.
 
@@ -257,7 +257,7 @@ same budget = control evaluated at floor(arm's per-image gradients / 512) update
 |:------------|:-------------------|:-------------|:-----------------------------|:-----------------------------|:-----------------------------|
 | MCAR        | Labelled-side SVRG | same budget  | -0.37 [-0.84, +0.10] (8/20)  | -0.50 [-0.86, -0.15] (6/20)  | -0.33 [-0.61, -0.05] (4/20)  |
 | MCAR        | Labelled-side SVRG | same updates | -0.12 [-0.43, +0.20] (8/20)  | +0.01 [-0.27, +0.29] (11/20) | -0.15 [-0.43, +0.14] (10/20) |
-| MCAR        | Original PPI       | same updates | -2.86 [-3.33, -2.39] (0/20)  | -2.32 [-2.70, -1.94] (0/20)  | -2.72 [-2.99, -2.44] (0/20)  |
+| MCAR        | Unclipped PPI      | same updates | -2.86 [-3.33, -2.39] (0/20)  | -2.32 [-2.70, -1.94] (0/20)  | -2.72 [-2.99, -2.44] (0/20)  |
 | MCAR        | Light snapshot     | same budget  | -1.79 [-2.17, -1.40] (0/20)  | -1.64 [-2.25, -1.03] (1/20)  | -1.42 [-1.86, -0.99] (0/20)  |
 | MCAR        | Light snapshot     | same updates | -1.88 [-2.22, -1.54] (0/20)  | -1.64 [-2.25, -1.03] (1/20)  | -1.42 [-1.86, -0.99] (0/20)  |
 | MCAR        | Standard snapshot  | same budget  | -1.46 [-1.93, -1.00] (2/20)  | -1.77 [-2.26, -1.27] (2/20)  | -1.30 [-1.71, -0.89] (1/20)  |
@@ -267,7 +267,7 @@ same budget = control evaluated at floor(arm's per-image gradients / 512) update
 | MCAR        | Pool-side SVRG     | same updates | -0.75 [-1.08, -0.42] (2/20)  | -0.33 [-0.68, +0.02] (7/20)  | -0.52 [-0.84, -0.21] (4/20)  |
 | Severe MNAR | Labelled-side SVRG | same budget  | +0.16 [-1.00, +1.31] (11/20) | -0.47 [-1.25, +0.30] (12/20) | -0.10 [-0.93, +0.74] (11/20) |
 | Severe MNAR | Labelled-side SVRG | same updates | -0.05 [-0.82, +0.71] (7/20)  | -0.19 [-0.92, +0.54] (11/20) | -0.24 [-0.72, +0.24] (9/20)  |
-| Severe MNAR | Original PPI       | same updates | +0.45 [-0.50, +1.41] (13/20) | +0.53 [-0.26, +1.31] (11/20) | -0.19 [-0.90, +0.52] (10/20) |
+| Severe MNAR | Unclipped PPI      | same updates | +0.45 [-0.50, +1.41] (13/20) | +0.53 [-0.26, +1.31] (11/20) | -0.19 [-0.90, +0.52] (10/20) |
 | Severe MNAR | Light snapshot     | same budget  | -3.13 [-5.94, -0.32] (6/20)  | -1.04 [-3.32, +1.24] (10/20) | +0.16 [-1.02, +1.33] (10/20) |
 | Severe MNAR | Light snapshot     | same updates | -3.31 [-6.00, -0.62] (5/20)  | -1.04 [-3.32, +1.24] (10/20) | +0.16 [-1.02, +1.33] (10/20) |
 | Severe MNAR | Standard snapshot  | same budget  | -4.32 [-7.67, -0.97] (7/20)  | +0.42 [-1.34, +2.18] (12/20) | +1.26 [-0.04, +2.57] (17/20) |
@@ -284,8 +284,8 @@ same budget = control evaluated at floor(arm's per-image gradients / 512) update
 |:------------|:-------------------|:-------------|:-----------------------------|:-----------------------------|:-----------------------------|
 | MCAR        | Labelled-side SVRG | same budget  | -0.69 [-1.18, -0.20] (7/20)  | -0.65 [-0.98, -0.31] (4/20)  | -0.31 [-0.63, +0.01] (7/20)  |
 | MCAR        | Labelled-side SVRG | same updates | -0.06 [-0.39, +0.27] (7/20)  | -0.11 [-0.36, +0.14] (9/20)  | -0.17 [-0.44, +0.09] (7/20)  |
-| MCAR        | Bounded PPI        | same updates | +0.06 [-0.25, +0.37] (10/20) | -0.12 [-0.39, +0.15] (9/20)  | -0.03 [-0.21, +0.15] (10/20) |
-| MCAR        | Original PPI       | same updates | -2.80 [-3.18, -2.43] (0/20)  | -2.44 [-2.76, -2.12] (0/20)  | -2.74 [-3.02, -2.47] (0/20)  |
+| MCAR        | PPI                | same updates | +0.06 [-0.25, +0.37] (10/20) | -0.12 [-0.39, +0.15] (9/20)  | -0.03 [-0.21, +0.15] (10/20) |
+| MCAR        | Unclipped PPI      | same updates | -2.80 [-3.18, -2.43] (0/20)  | -2.44 [-2.76, -2.12] (0/20)  | -2.74 [-3.02, -2.47] (0/20)  |
 | MCAR        | Light snapshot     | same budget  | -1.81 [-2.22, -1.40] (0/20)  | -1.76 [-2.23, -1.29] (0/20)  | -1.45 [-1.90, -1.00] (0/20)  |
 | MCAR        | Light snapshot     | same updates | -1.83 [-2.22, -1.44] (0/20)  | -1.76 [-2.23, -1.29] (0/20)  | -1.45 [-1.90, -1.00] (0/20)  |
 | MCAR        | Standard snapshot  | same budget  | -1.60 [-1.99, -1.20] (1/20)  | -1.71 [-2.13, -1.28] (0/20)  | -1.21 [-1.59, -0.82] (2/20)  |
@@ -294,8 +294,8 @@ same budget = control evaluated at floor(arm's per-image gradients / 512) update
 | MCAR        | Pool-side SVRG     | same updates | -0.70 [-1.06, -0.33] (5/20)  | -0.45 [-0.76, -0.14] (4/20)  | -0.55 [-0.85, -0.25] (3/20)  |
 | Severe MNAR | Labelled-side SVRG | same budget  | -0.23 [-1.51, +1.05] (7/20)  | -0.20 [-1.09, +0.70] (9/20)  | -0.71 [-1.64, +0.23] (7/20)  |
 | Severe MNAR | Labelled-side SVRG | same updates | -0.06 [-0.92, +0.80] (11/20) | +0.06 [-0.56, +0.69] (10/20) | -0.39 [-0.83, +0.05] (7/20)  |
-| Severe MNAR | Bounded PPI        | same updates | -0.01 [-0.71, +0.69] (10/20) | +0.26 [-0.39, +0.91] (10/20) | -0.15 [-0.68, +0.38] (7/20)  |
-| Severe MNAR | Original PPI       | same updates | +0.45 [-0.77, +1.66] (15/20) | +0.78 [+0.28, +1.28] (16/20) | -0.34 [-1.11, +0.43] (9/20)  |
+| Severe MNAR | PPI                | same updates | -0.01 [-0.71, +0.69] (10/20) | +0.26 [-0.39, +0.91] (10/20) | -0.15 [-0.68, +0.38] (7/20)  |
+| Severe MNAR | Unclipped PPI      | same updates | +0.45 [-0.77, +1.66] (15/20) | +0.78 [+0.28, +1.28] (16/20) | -0.34 [-1.11, +0.43] (9/20)  |
 | Severe MNAR | Light snapshot     | same budget  | -3.00 [-6.12, +0.12] (7/20)  | -0.78 [-2.89, +1.33] (9/20)  | +0.01 [-1.25, +1.27] (10/20) |
 | Severe MNAR | Light snapshot     | same updates | -3.32 [-6.21, -0.42] (6/20)  | -0.78 [-2.89, +1.33] (9/20)  | +0.01 [-1.25, +1.27] (10/20) |
 | Severe MNAR | Standard snapshot  | same budget  | -4.72 [-8.13, -1.30] (7/20)  | -0.25 [-1.87, +1.36] (10/20) | +0.77 [-0.35, +1.90] (13/20) |
@@ -653,7 +653,7 @@ Paired 95% t intervals, per comparison (no multiplicity correction); (k/n) = mas
 | (1.0, 'SGD (constant step)') | -50.78 [-56.10, -45.47] (0/20) | +2.19 [-0.00, +4.38] (16/20) | +5.20 [+1.49, +8.92] (16/20) | +2.69 [+1.08, +4.30] (15/20) | +1.98 [+0.90, +3.06] (16/20) | +1.45 [+0.56, +2.34] (16/20) | +0.90 [-0.23, +2.03] (14/20) | +2.70 [+1.16, +4.25] (16/20) | +1.73 [+0.60, +2.86] (16/20) | +2.21 [+0.51, +3.90] (15/20) |
 | (1.0, 'SGD (decaying step)') | -59.48 [-62.28, -56.67] (0/20) | +2.24 [+0.24, +4.23] (14/20) | +3.06 [+0.90, +5.23] (13/20) | +2.35 [+1.27, +3.43] (17/20) | +1.42 [+0.55, +2.29] (16/20) | +1.90 [+0.55, +3.25] (15/20) | +0.37 [-0.39, +1.13] (13/20) | +1.11 [+0.24, +1.97] (13/20) | +0.03 [-0.66, +0.72] (8/20)  | -0.18 [-0.73, +0.36] (10/20) |
 
-## MLP gradient noise: tr Cov relative to bounded PPI (mean over study masks)
+## MLP gradient noise: tr Cov relative to PPI (mean over study masks)
 
 |                                  |   100 |   200 |   350 |   500 |
 |:---------------------------------|------:|------:|------:|------:|
@@ -664,9 +664,9 @@ Paired 95% t intervals, per comparison (no multiplicity correction); (k/n) = mas
 | ('mnar_severe', 'labelled_svrg') |  1.1  |  1.1  |  1    |  0.99 |
 | ('mnar_severe', 'pool_svrg')     |  0.64 |  0.69 |  0.63 |  0.61 |
 
-## MLP delayed snapshot (study masks): branch minus bounded-PPI branch (pp)
+## MLP delayed snapshot (study masks): branch minus PPI branch (pp)
 
-100 shared bounded-PPI updates, then branch. lr_after chosen on development masks: {"ppi": 16, "snapshot_standard": 2, "snapshot_light": 2}. Control branch lr_after in the column.
+100 shared PPI updates, then branch. lr_after chosen on development masks: {"ppi": 16, "snapshot_standard": 2, "snapshot_light": 2}. Control branch lr_after in the column.
 
 | setting     | method            |   control lr_after | metric               | comparison   | 200 updates                 | 350 updates                  | 500 updates                  |
 |:------------|:------------------|-------------------:|:---------------------|:-------------|:----------------------------|:-----------------------------|:-----------------------------|

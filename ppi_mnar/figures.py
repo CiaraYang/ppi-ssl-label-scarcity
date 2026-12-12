@@ -236,7 +236,7 @@ def fig2_mlp_accuracy(runs):
                 errorbar(bot, b, r, method)
                 record(pd.DataFrame([r]).assign(gradient_k=b), f"{scen}_paired", method=method)
         bot.axhline(0, ls="--", lw=1, color="#555555")
-        bot.set_ylabel("Difference vs bounded PPI (pp)")
+        bot.set_ylabel("Difference vs PPI (pp)")
         bot.set_xlabel("Gradient evaluations (thousands)")
         bot.set_ylim(-5.2, 1)
     header(fig, "MLP: snapshot cost does not buy a consistent accuracy gain",
@@ -245,7 +245,7 @@ def fig2_mlp_accuracy(runs):
     fig.subplots_adjust(left=.09, right=.98, top=.86, bottom=.14, hspace=.18, wspace=.24)
     save(fig, "fig2_mlp_accuracy", "MLP prediction at equal computation",
          "Top: mean test accuracy with pointwise 95% t intervals over 20 masks. Bottom: paired accuracy differences "
-         "between each snapshot and bounded PPI at the gradient budgets spent by the snapshot at 200, 350 and 500 "
+         "between each snapshot and PPI at the gradient budgets spent by the snapshot at 200, 350 and 500 "
          "updates; the control is evaluated at floor(budget / 512) updates. Bars are per-comparison 95% t intervals, "
          "without multiplicity correction. Each arm's learning rate was selected on development masks. The standard "
          "and light arms use stale auxiliary gradients, not the canonical convex SVRG estimator. Curves below 80% "
@@ -438,17 +438,17 @@ def s1_ppi_stability(runs):
         ax.set_ylabel(label)
         ax.set_title(title, loc="left")
     axes[0].set_ylim(80, 92)
-    header(fig, "A bounded correction stabilises the tested MLP training",
-           "Severe MNAR • 20 masks (100–119) • original PPI: 1× lr; bounded PPI and distillation: 16× lr")
+    header(fig, "Clipping the labelled correction stabilises MLP training",
+           "Severe MNAR • 20 masks (100–119) • unclipped PPI: 1× lr; PPI and distillation: 16× lr")
     legend(fig, axes[0], 3)
     fig.subplots_adjust(left=.09, right=.98, top=.77, bottom=.23, wspace=.25)
-    save(fig, "supplement/s1_ppi_stability", "Stability of the bounded correction",
+    save(fig, "supplement/s1_ppi_stability", "Stability of the clipped correction",
          "Mean accuracy and mean labelled-image logit norm, with pointwise 95% t intervals over masks 100–119. Rates "
          "are independently selected on development masks, so this is a tuned-method comparison, not an isolated "
          "same-learning-rate causal experiment. The labelled-side KL is clipped at 1 nat before the teacher entropy "
          "is added and the result multiplied by T squared. The cap changes the objective and does not preserve the "
-         "original PPI unbiasedness guarantee. Early accuracy below 80% is outside the displayed range.",
-         "Explains why bounded PPI is the MLP control; the instability of the original PPI objective is reported, not hidden.",
+         "unclipped PPI unbiasedness guarantee. Early accuracy below 80% is outside the displayed range.",
+         "Explains why PPI on the MLP clips the labelled KL; the instability of the unclipped objective is reported, not hidden.",
          ["results/mlp/curves.csv", "results/mlp_tune/chosen_lr.json"])
 
 
@@ -468,17 +468,17 @@ def s2_gradient_variance():
                         capsize=3, ms=5, label=label)
         ax.axhline(1, color="#555555", ls="--", lw=1)
         ax.set_xticks(range(len(s)), [f"{u:g}" for u in s.updates])
-        ax.set_xlabel("Bounded-PPI update at which the noise is measured")
+        ax.set_xlabel("PPI update at which the noise is measured")
         ax.set_title(f"{'A' if scen == 'mnar_severe' else 'B'}   {SCEN[scen]}", loc="left")
         ax.grid(axis="x", visible=False)
-    axes[0].set_ylabel("tr Cov relative to bounded PPI")
+    axes[0].set_ylabel("tr Cov relative to PPI")
     header(fig, "Snapshots reduce MLP gradient noise under MNAR, mainly on the pool side",
            "Same-mean minibatch estimators, snapshot 11 updates old • 20 draws × 20 masks (100–119) • below 1 = less noise")
     legend(fig, axes[0], 3)
     fig.subplots_adjust(left=.08, right=.98, top=.77, bottom=.25, wspace=.12)
     save(fig, "supplement/s2_gradient_variance", "Snapshot variance reduction on the MLP",
-         "Trace of the covariance of the minibatch update direction (256 labelled + 256 pool images), relative to bounded "
-         "PPI, measured along the bounded-PPI trajectory. Pool-side and labelled-side corrections subtract the "
+         "Trace of the covariance of the minibatch update direction (256 labelled + 256 pool images), relative to PPI, "
+         "measured along the PPI trajectory. Pool-side and labelled-side corrections subtract the "
          "snapshot minibatch term and add its exact full-data mean, so all estimators share the same expectation. "
          "Markers are means over 20 masks with 95% t intervals; each mask uses 20 independent minibatch draws. This "
          "measures noise only; it is not an accuracy comparison and does not charge the cost of exact means.",
@@ -516,7 +516,8 @@ def s3_ci_coverage():
          "from the population; 200 labelled sets are resampled. Lines are means over resamples with 95% t intervals; "
          "the dotted line and grey band are the exact estimate. Learning rates come from the earlier suboptimality-"
          "tuned study, not the precision-budget protocol. Under severe MNAR even the exact estimate undercovers "
-         "because the SE treats estimated BBSE weights as known.",
+         "The SE treats estimated BBSE weights as known; this may contribute to the undercoverage, "
+         "but its cause has not been isolated by an oracle-weight comparison.",
          "After 10 passes SVRG matches the coverage of the exact estimate; unconverged Adam and constant-step SGD undercover. Under MNAR the exact estimate itself covers only about 87%.",
          ["results/convex/coverage.csv"])
 

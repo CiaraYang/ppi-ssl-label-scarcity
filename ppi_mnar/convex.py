@@ -283,8 +283,8 @@ def solve(problem, solver, lr, seed, th_hat, f_hat, funcs, ses, grid=GRID, keep_
 
 # ----------------------------------------------------------------------------- per-mask problems
 
-def mask_problem(scenario, seed, mu, lam, **coefs):
-    case = C.mask_case(scenario, seed)
+def mask_problem(scenario, seed, mu, lam, label_fraction=None, **coefs):
+    case = C.mask_case(scenario, seed, label_fraction)
     X = unit_rows(case["images"])
     Q = softmax(case["teacher"].double().numpy())
     y = case["labels"]

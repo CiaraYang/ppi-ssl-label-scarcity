@@ -1,6 +1,6 @@
-"""Does a snapshot reduce gradient noise on the MLP? Direct measurement along the bounded-PPI trajectory.
+"""Does a snapshot reduce gradient noise on the MLP? Direct measurement along the PPI trajectory.
 
-At theta_t (t in PROBE_STEPS, bounded PPI at the tuned learning rate) with a snapshot taken AGE updates earlier,
+At theta_t (t in PROBE_STEPS, PPI at the tuned learning rate) with a snapshot taken AGE updates earlier,
 draw DRAWS independent labelled and pool minibatches (256 each) and compare tr Cov of the minibatch update
 direction for:
     ppi            beta P_b(theta) + r_b(theta)

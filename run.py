@@ -30,6 +30,8 @@ EXPERIMENTS = {
     "adam_noise": ("convex_noise", "noise_study", 6),
     "precision_tune": ("precision_budget", "tune", 6),
     "precision_confirm": ("precision_budget", "confirm", 6),
+    "label_fraction": ("label_fraction", "run", 4),
+    "label_fraction_plot": ("label_fraction_plot", "run", None),
     "noise": ("diagnostics", "run", None),
     "delayed_tune": ("mlp_delayed", "delayed_tune", None),
     "delayed_study": ("mlp_delayed", "delayed_study", None),

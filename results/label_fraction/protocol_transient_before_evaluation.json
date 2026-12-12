@@ -1,0 +1,194 @@
+{
+  "version": "nested_precision_v1",
+  "fractions": [
+    0.01,
+    0.05,
+    0.1,
+    0.2
+  ],
+  "scenario": "mnar_severe",
+  "dev_masks": [
+    200,
+    201,
+    202,
+    203
+  ],
+  "evaluation_masks": [
+    180,
+    181,
+    182,
+    183,
+    184,
+    185,
+    186,
+    187,
+    188,
+    189,
+    190,
+    191,
+    192,
+    193,
+    194,
+    195,
+    196,
+    197,
+    198,
+    199
+  ],
+  "methods": [
+    "svrg",
+    "sgd_decay",
+    "sgd_avg",
+    "adam",
+    "sgd_decay_pc",
+    "adam_pc",
+    "sgd_avg_pc",
+    "sgd_decay_pcall",
+    "adam_pcall",
+    "sgd_avg_pcall"
+  ],
+  "lambdas": [
+    1.0,
+    0.5
+  ],
+  "mu_grid": [
+    0.0001,
+    0.001,
+    0.01
+  ],
+  "teacher": {
+    "steps": 600,
+    "batch_size": 128,
+    "lr": 0.001
+  },
+  "split": "Bernoulli reveal and independent fixed image-ID train/val roles; 80/20 in expectation",
+  "weights": "BBSE from training OOF predictions only; validation labels excluded",
+  "mu_rule": "max mean weighted validation accuracy of reference at lambda=1 on dev; ties smaller mu",
+  "lr_rule": "min mean log10(max(functional_error/SE,1e-6)) at 5/10/20 passes on dev; ties smaller lr",
+  "grids": {
+    "svrg": [
+      0.03,
+      0.1,
+      0.3,
+      1.0,
+      3.0
+    ],
+    "sgd_decay": [
+      0.1,
+      0.3,
+      1.0,
+      3.0,
+      10.0
+    ],
+    "sgd_avg": [
+      0.003,
+      0.01,
+      0.03,
+      0.1,
+      0.3
+    ],
+    "adam": [
+      0.0001,
+      0.0003,
+      0.001,
+      0.003,
+      0.01
+    ],
+    "sgd_decay_pc": [
+      0.01,
+      0.03,
+      0.1,
+      0.3,
+      1.0,
+      3.0,
+      10.0,
+      30.0
+    ],
+    "adam_pc": [
+      1e-05,
+      3e-05,
+      0.0001,
+      0.0003,
+      0.001,
+      0.003,
+      0.01,
+      0.03
+    ],
+    "sgd_avg_pc": [
+      0.001,
+      0.003,
+      0.01,
+      0.03,
+      0.1,
+      0.3,
+      1.0
+    ],
+    "sgd_decay_pcall": [
+      0.01,
+      0.03,
+      0.1,
+      0.3,
+      1.0,
+      3.0,
+      10.0,
+      30.0
+    ],
+    "adam_pcall": [
+      1e-05,
+      3e-05,
+      0.0001,
+      0.0003,
+      0.001,
+      0.003,
+      0.01,
+      0.03
+    ],
+    "sgd_avg_pcall": [
+      0.001,
+      0.003,
+      0.01,
+      0.03,
+      0.1,
+      0.3,
+      1.0
+    ]
+  },
+  "max_edge_extensions": 3,
+  "checkpoints": [
+    1.0,
+    2.0,
+    3.0,
+    5.0,
+    7.0,
+    10.0,
+    15.0,
+    20.0,
+    30.0,
+    50.0
+  ],
+  "functional_thresholds": [
+    0.3,
+    0.1,
+    0.03
+  ],
+  "gap_thresholds": [
+    0.001,
+    0.0001,
+    1e-05
+  ],
+  "reference_gap_bound_max": 1e-07,
+  "precomputation_cost_passes": 1,
+  "batch": 8,
+  "sources": {
+    "core.py": "c5e1b62b38c1c4ee003eb39fec2f92bbb7b0c0a96c36e0f82afc1d078ba0fb97",
+    "convex.py": "882482d2985afa1055f4bfe8c7bd121da9f1ee9ce54d1c5ebaa03afdba0994a0",
+    "label_fraction.py": "2d632b76ef640019ec234240bd7811da2bcbc240d54855d171b251e090830389",
+    "models.py": "712ee5e97c12e56ead45a41ab40ee1a42664693b9c1311bbde0fbb2f4166e0e0",
+    "mnist_data.py": "9b0454f862c0b398686b8d64cb635c704789bc84bfaa1e3c34622a445c0f8742",
+    "precision_budget.py": "ffecfaec2a209df2da7a4c1a301bae21ce7997e9cbaaef4400a39381a0ab80c6",
+    "convex_accuracy.py": "934f107a7775f32565c8e21ce9c365dfe11cfcad52f0ad218dcdc9c54d4fa183"
+  },
+  "missing_class_policy": "no redraw; skip solver cases missing a training class; retain status/counts; report conditional denominator",
+  "validation_missing_class_policy": "retain and flag; validation score covers represented classes only, hence noisy at 1%",
+  "SE_caveat": "diagnostic scale only; weights, teacher dependence, pool overlap not fully propagated"
+}

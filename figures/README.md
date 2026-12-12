@@ -20,7 +20,7 @@ Suggested order: Figure 1 sets up the problem; Figures 2–3 answer the original
 
 **Takeaway:** On the MLP, standard and light snapshots give no consistent accuracy gain at equal cost; the MCAR and soft-distillation controls are kept.
 
-**Caption:** Top: mean test accuracy with pointwise 95% t intervals over 20 masks. Bottom: paired accuracy differences between each snapshot and bounded PPI at the gradient budgets spent by the snapshot at 200, 350 and 500 updates; the control is evaluated at floor(budget / 512) updates. Bars are per-comparison 95% t intervals, without multiplicity correction. Each arm's learning rate was selected on development masks. The standard and light arms use stale auxiliary gradients, not the canonical convex SVRG estimator. Curves below 80% are outside the displayed accuracy range; source values are retained.
+**Caption:** Top: mean test accuracy with pointwise 95% t intervals over 20 masks. Bottom: paired accuracy differences between each snapshot and PPI at the gradient budgets spent by the snapshot at 200, 350 and 500 updates; the control is evaluated at floor(budget / 512) updates. Bars are per-comparison 95% t intervals, without multiplicity correction. Each arm's learning rate was selected on development masks. The standard and light arms use stale auxiliary gradients, not the canonical convex SVRG estimator. Curves below 80% are outside the displayed accuracy range; source values are retained.
 
 **Sources:** `results/mlp/curves.csv`, `results/mlp_tune/chosen_lr.json`
 
@@ -74,13 +74,13 @@ Suggested order: Figure 1 sets up the problem; Figures 2–3 answer the original
 
 **Sources:** `results/accuracy/adam_noise.csv`
 
-## Stability of the bounded correction
+## Stability of the clipped correction
 
 [PDF](supplement/s1_ppi_stability.pdf) · [PNG](supplement/s1_ppi_stability.png) · [Plotted data](data/s1_ppi_stability.csv)
 
-**Takeaway:** Explains why bounded PPI is the MLP control; the instability of the original PPI objective is reported, not hidden.
+**Takeaway:** Explains why PPI on the MLP clips the labelled KL; the instability of the unclipped objective is reported, not hidden.
 
-**Caption:** Mean accuracy and mean labelled-image logit norm, with pointwise 95% t intervals over masks 100–119. Rates are independently selected on development masks, so this is a tuned-method comparison, not an isolated same-learning-rate causal experiment. The labelled-side KL is clipped at 1 nat before the teacher entropy is added and the result multiplied by T squared. The cap changes the objective and does not preserve the original PPI unbiasedness guarantee. Early accuracy below 80% is outside the displayed range.
+**Caption:** Mean accuracy and mean labelled-image logit norm, with pointwise 95% t intervals over masks 100–119. Rates are independently selected on development masks, so this is a tuned-method comparison, not an isolated same-learning-rate causal experiment. The labelled-side KL is clipped at 1 nat before the teacher entropy is added and the result multiplied by T squared. The cap changes the objective and does not preserve the unclipped PPI unbiasedness guarantee. Early accuracy below 80% is outside the displayed range.
 
 **Sources:** `results/mlp/curves.csv`, `results/mlp_tune/chosen_lr.json`
 
@@ -90,7 +90,7 @@ Suggested order: Figure 1 sets up the problem; Figures 2–3 answer the original
 
 **Takeaway:** Under MNAR the pool-side snapshot cuts gradient variance by 30–40% and the labelled side barely changes it; under MCAR there is no reduction. Lower variance did not translate into accuracy at equal cost (see the summary tables).
 
-**Caption:** Trace of the covariance of the minibatch update direction (256 labelled + 256 pool images), relative to bounded PPI, measured along the bounded-PPI trajectory. Pool-side and labelled-side corrections subtract the snapshot minibatch term and add its exact full-data mean, so all estimators share the same expectation. Markers are means over 20 masks with 95% t intervals; each mask uses 20 independent minibatch draws. This measures noise only; it is not an accuracy comparison and does not charge the cost of exact means.
+**Caption:** Trace of the covariance of the minibatch update direction (256 labelled + 256 pool images), relative to PPI, measured along the PPI trajectory. Pool-side and labelled-side corrections subtract the snapshot minibatch term and add its exact full-data mean, so all estimators share the same expectation. Markers are means over 20 masks with 95% t intervals; each mask uses 20 independent minibatch draws. This measures noise only; it is not an accuracy comparison and does not charge the cost of exact means.
 
 **Sources:** `results/noise/probes.csv`
 
