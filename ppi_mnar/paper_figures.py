@@ -60,11 +60,26 @@ def _configure():
     })
 
 
-def _save(fig, name: str, data: pd.DataFrame):
+# Final size of every saved figure, in inches. The report includes figures at \linewidth = 5.5 in, so a
+# figure saved at exactly this width is placed at 100% and its fonts print at their nominal sizes.
+WIDTH, PAD = 5.5, .02
+
+
+def _fit(fig, height: float):
+    """Resize the figure so that its tight bounding box (plus padding) is WIDTH x height inches."""
+    for _ in range(4):
+        fig.canvas.draw()
+        bb = fig.get_tightbbox(fig.canvas.get_renderer())
+        w, h = fig.get_size_inches()
+        fig.set_size_inches(w + WIDTH - (bb.width + 2 * PAD), h + height - (bb.height + 2 * PAD))
+
+
+def _save(fig, name: str, data: pd.DataFrame, height: float):
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "data").mkdir(exist_ok=True)
+    _fit(fig, height)
     for ext in ("pdf", "png"):
-        fig.savefig(OUT / f"{name}.{ext}", bbox_inches="tight", pad_inches=.02,
+        fig.savefig(OUT / f"{name}.{ext}", bbox_inches="tight", pad_inches=PAD,
                     metadata={"Title": name.replace("_", " ")} if ext == "pdf" else None)
     data.to_csv(OUT / "data" / f"{name}.csv", index=False)
 
@@ -198,7 +213,7 @@ def r41_accuracy():
         ax.set_xlabel("Difference in test accuracy (pp)")
     x = axes[0].get_position().x1 + .093  # between the Mean column of (a) and the y label of (b)
     fig.add_artist(Line2D([x, x], [.08, .98], transform=fig.transFigure, color=RULE, lw=.8))
-    _save(fig, "r41_accuracy", _r41_data(mlp, lg))
+    _save(fig, "r41_accuracy", _r41_data(mlp, lg), height=2.2)
     plt.close(fig)
 
 
@@ -222,7 +237,7 @@ def r42_precision():
     ax.grid(axis="x", visible=False)
     _legend(ax, [Line2D([], [], ls=s[3], marker=s[2], color=s[1], lw=1.5, ms=4, label=s[0])
                  for s in (PRECISION_STYLE[m] for m in ("svrg", "sgd_avg_pc", "sgd_decay"))], y=1.04)
-    _save(fig, "r42_precision", curves.reset_index(drop=True))
+    _save(fig, "r42_precision", curves.reset_index(drop=True), height=2.0)
     plt.close(fig)
 
 
@@ -257,7 +272,7 @@ def r43_label_fraction():
             ax.text((lo + hi) / 2, yb - 1.4, "ASGD+PC", ha="center", va="top", fontsize=8.5, color=GREEN)
             ax.text((lo + hi) / 2, yb - 4.6, "Median NR", ha="center", va="top", fontsize=8.5,
                     weight="bold", color=GREEN)
-        ax.set(xticks=x, xticklabels=FRAC_LABELS, xlim=(-.45, len(x) - .55), ylim=(0, 22.5),
+        ax.set(xticks=x, xticklabels=FRAC_LABELS, xlim=(-.45, len(x) - .55), ylim=(-3, 23),
                yticks=range(0, 21, 5), xlabel="Visible labels", ylabel="Median passes")
         ax.grid(axis="x", visible=False)
         ax.tick_params(axis="y", length=0)
@@ -266,7 +281,7 @@ def r43_label_fraction():
     fig.legend(handles=[Line2D([], [], ls=s[3], marker=s[2], color=s[1], lw=1.5, ms=4, label=s[0])
                         for s in (PRECISION_STYLE["svrg"], PRECISION_STYLE["sgd_avg_pc"])],
                loc="lower center", bbox_to_anchor=(.5, .975), ncol=2, columnspacing=3, handlelength=2.4)
-    _save(fig, "r43_label_fraction", targets.reset_index(drop=True))
+    _save(fig, "r43_label_fraction", targets.reset_index(drop=True), height=2.1)
     plt.close(fig)
 
 
@@ -283,7 +298,7 @@ def r44_recall():
     _directions(ax, "Adam higher", "SVRG higher")
     _legend(ax, [_marker(BLUE, "o", "Test accuracy"), _marker(PURPLE, "D", "Mean recall on digits 0\u20134", 5)],
             y=1.11)
-    _save(fig, "r44_recall", p.reset_index(drop=True))
+    _save(fig, "r44_recall", p.reset_index(drop=True), height=2.07)
     plt.close(fig)
 
 
