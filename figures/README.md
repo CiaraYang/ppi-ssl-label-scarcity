@@ -8,7 +8,7 @@ All panels use severe class-dependent MNAR (digits 0–4 labelled at 1/20 the ra
 
 [PDF](r41_accuracy.pdf) · [PNG](r41_accuracy.png) · [Plotted data](data/r41_accuracy.csv)
 
-Learning rates tuned for validation accuracy. Points show mean paired differences and the right-hand column gives the means. (a) Each MLP snapshot variant minus plain PPI run with the same gradient budget (masks 100–119). (b) Logistic PPI: SVRG minus SGD with a decaying step size and minus averaged SGD with a precomputed correction (ASGD+PC), with snapshot and precomputation costs included (masks 140–159). Both panels share the horizontal scale.
+Learning rates tuned for validation accuracy. Each difference is a snapshot method minus its baseline at the same gradient cost, so positive values favour the snapshot method. Points show mean paired differences and the right-hand column gives the means. (a) MLP: the standard and light snapshot variants minus PPI, with gradient cost in snapshot updates (masks 100–119). (b) Logistic regression: SVRG minus SGD with a decaying step size and minus averaged SGD with a precomputed correction (ASGD+PC), with gradient cost in effective passes, including snapshot and precomputation costs (masks 140–159). Both panels share the horizontal scale.
 
 Sources: `results/all_runs.csv` (experiment `mlp_study`), `results/accuracy/pc_paired.csv`.
 

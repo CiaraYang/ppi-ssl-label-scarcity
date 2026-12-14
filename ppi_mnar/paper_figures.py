@@ -3,7 +3,7 @@
 Outputs go to figures/ as vector PDF, 300-dpi PNG and the plotted numbers as CSV:
 
   r41_accuracy   Figure 1. Test accuracy at matched gradient cost. (a) MLP snapshot variants minus
-                 plain PPI at 200/350/500 snapshot updates (masks 100-119). (b) Logistic PPI, SVRG minus
+                 PPI at 200/350/500 snapshot updates (masks 100-119). (b) Logistic PPI, SVRG minus
                  SGD with a decaying step and minus averaged SGD + PC at 5/10/20/50 passes (masks 140-159).
   r42_precision  Figure 2. Precision of logistic PPI. (a) Median functional error at 5% visibility
                  (masks 160-179). (b, c) Median passes until the error stays below 0.1 / 0.03 SE through
@@ -75,7 +75,7 @@ def _runs() -> pd.DataFrame:
 
 
 def mlp_paired() -> pd.DataFrame:
-    """Snapshot minus plain PPI test accuracy at matched gradient budgets, severe MNAR (masks 100-119)."""
+    """Snapshot minus PPI test accuracy at matched gradient budgets, severe MNAR (masks 100-119)."""
     from ppi_mnar import runs as RU
     runs = _runs()
     rows = []
@@ -177,8 +177,8 @@ def r41_accuracy():
     ax.set_ylabel("Gradient cost (snapshot updates)")
     ax.set_title("(a)  MLP", pad=44)
     _directions(ax, "baseline higher", "method higher")
-    _legend(ax, [_marker(BLUE, "o", "Standard snapshot \u2212 plain PPI"),
-                 _marker(PURPLE, "D", "Light snapshot \u2212 plain PPI", 5)], y=1.1, ncol=1)
+    _legend(ax, [_marker(BLUE, "o", "Standard snapshot \u2212 PPI"),
+                 _marker(PURPLE, "D", "Light snapshot \u2212 PPI", 5)], y=1.1, ncol=1)
 
     ax = axes[1]
     style = {"sgd_decay": (0, SLATE, "s", 5.5), "sgd_avg_pc": (1, GREEN, "^", 6)}

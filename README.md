@@ -14,7 +14,7 @@ The three report figures are in [figures/](figures/README.md), each with the exa
 
 | Figure | Question | Result |
 |---|---|---|
-| [1. Accuracy](figures/r41_accuracy.pdf) | Does a snapshot improve test accuracy at matched cost? | On the MLP, both snapshot variants trailed plain PPI (by 3.57 and 2.83 pp after 200 snapshot updates, by 0.05 and 0.55 pp after 500). For logistic PPI, SVRG's mean lead over SGD with a decaying step was 0.23 to 1.86 pp, but its lead over averaged SGD with a precomputed correction (ASGD+PC) was between −0.39 and +0.11 pp. |
+| [1. Accuracy](figures/r41_accuracy.pdf) | Does a snapshot improve test accuracy at matched cost? | On the MLP, both snapshot variants trailed PPI (by 3.57 and 2.83 pp after 200 snapshot updates, by 0.05 and 0.55 pp after 500). For logistic PPI, SVRG's mean lead over SGD with a decaying step was 0.23 to 1.86 pp, but its lead over averaged SGD with a precomputed correction (ASGD+PC) was between −0.39 and +0.11 pp. |
 | [2. Precision](figures/r42_precision.pdf) | How many passes does each solver need to reach a target error, and how does this change with the label fraction? | ASGD+PC was cheaper at loose targets, but its median error at 5% labels levelled off near 0.05 to 0.07 estimated SE. SVRG kept improving and was the only solver that sustained 0.03 SE on 20/20 masks at every label fraction (1%, 5%, 10%, 20%). ASGD+PC managed this on 16, 2, 4 and 0 masks. |
 | [3. Recall](figures/r43_recall.pdf) | Does the extra precision give better predictions? | Not in accuracy. Adam ended far from the PPI solution yet had higher test accuracy than SVRG at 1% to 10% labels (5.50 pp at 1%), while SVRG had higher mean recall on the under-labelled digits 0–4 at every fraction (8.67 pp at 1%, 1.06 pp at 20%). |
 
