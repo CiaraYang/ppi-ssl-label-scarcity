@@ -230,7 +230,7 @@ def r43_label_fraction():
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
     targets = passes_to_target()
-    fig = plt.figure(figsize=(5.5, 2.45))
+    fig = plt.figure(figsize=(5.5, 1.9))
     gs = fig.add_gridspec(1, 2, wspace=.32)
     x = np.arange(len(FRACTIONS))
     for col, thr, title in ((0, .1, "(a)  0.1 SE target"), (1, .03, "(b)  0.03 SE target")):
@@ -265,7 +265,7 @@ def r43_label_fraction():
 
     fig.legend(handles=[Line2D([], [], ls=s[3], marker=s[2], color=s[1], lw=1.5, ms=4, label=s[0])
                         for s in (PRECISION_STYLE["svrg"], PRECISION_STYLE["sgd_avg_pc"])],
-               loc="lower center", bbox_to_anchor=(.5, .99), ncol=2, columnspacing=3, handlelength=2.4)
+               loc="lower center", bbox_to_anchor=(.5, .975), ncol=2, columnspacing=3, handlelength=2.4)
     _save(fig, "r43_label_fraction", targets.reset_index(drop=True))
     plt.close(fig)
 
