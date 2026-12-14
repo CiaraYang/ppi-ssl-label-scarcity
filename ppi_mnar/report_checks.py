@@ -1,7 +1,6 @@
-"""Read-only checks of report pairing, censoring, reference accuracy and source provenance. No training."""
+"""Read-only checks of report pairing, censoring, reference accuracy and figure data. No training."""
 from __future__ import annotations
 
-import hashlib
 import json
 import numpy as np
 import pandas as pd
@@ -82,18 +81,19 @@ def check_results():
 
 
 def check_artifacts():
-    F = C.ROOT / "figures"
-    manifest = json.loads((F / "manifest.json").read_text())
-    require(len(manifest["figures"]) == 12, "Expected seven main and five appendix figures")
-    for path, digest in manifest["source_sha256"].items():
-        require(hashlib.sha256((C.ROOT / path).read_bytes()).hexdigest() == digest, f"Source changed since plotting: {path}")
-    for f in manifest["figures"]:
+    from ppi_mnar import paper_figures
+    F = paper_figures.OUT
+    for name, recompute in paper_figures.FIGURES.items():
         for suffix in (".png", ".pdf"):
-            require((F / (f["name"] + suffix)).stat().st_size > 1000, f"Empty figure {f['name']}")
-        require(len(pd.read_csv(F / f["data"])) > 0, f"Missing plotted data: {f['name']}")
+            require((F / (name + suffix)).stat().st_size > 1000, f"Missing or empty figure {name}{suffix}")
+        saved = pd.read_csv(F / "data" / f"{name}.csv")
+        require(len(saved) > 0, f"Missing plotted data: {name}")
+        pd.testing.assert_frame_equal(saved, recompute(), check_dtype=False, check_exact=False, atol=1e-10, rtol=1e-10,
+                                      obj=f"plotted data of {name} (rerun `python run.py paper_figures`)")
     pd.testing.assert_frame_equal(pd.read_csv(C.RESULTS_DIR / "all_runs.csv"), runs.build(write=False),
                                   check_dtype=False, check_exact=False, atol=1e-10, rtol=1e-10)
-    print(f"Checked all {len(manifest['figures'])} PDF/PNG pairs, plotted-data CSVs, source hashes and unified results.", flush=True)
+    print(f"Checked the {len(paper_figures.FIGURES)} report figures (PDF, PNG, plotted data against results/) "
+          "and the unified results table.", flush=True)
 
 
 def run():
