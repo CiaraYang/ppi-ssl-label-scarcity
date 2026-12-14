@@ -2,7 +2,7 @@
 
 Default (no training):
     python run.py report          # check results, rebuild the report figures and tables, verify outputs
-    python run.py paper_figures   # rebuild the three report figures only (figures/)
+    python run.py paper_figures   # rebuild the four report figures only (figures/)
     python run.py tables          # rebuild the numerical summary only (results/summary.md)
     python run.py check           # read-only checks of results and generated figures
 

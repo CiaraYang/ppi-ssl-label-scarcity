@@ -1,15 +1,16 @@
-"""The three figures of the final report, rebuilt from saved results only (no training).
+"""The four figures of the final report, rebuilt from saved results only (no training).
 
 Outputs go to figures/ as vector PDF, 300-dpi PNG and the plotted numbers as CSV:
 
-  r41_accuracy   Figure 1. Test accuracy at matched gradient cost. (a) MLP snapshot variants minus
-                 PPI at 200/350/500 snapshot updates (masks 100-119). (b) Logistic PPI, SVRG minus
-                 SGD with a decaying step and minus averaged SGD + PC at 5/10/20/50 passes (masks 140-159).
-  r42_precision  Figure 2. Precision of logistic PPI. (a) Median functional error at 5% visibility
-                 (masks 160-179). (b, c) Median passes until the error stays below 0.1 / 0.03 SE through
-                 pass 50, by label visibility (masks 180-199), with the number of masks meeting each target.
-  r43_recall     Figure 3. SVRG minus Adam after 20 passes in test accuracy and mean recall on digits 0-4,
-                 by label visibility (masks 180-199).
+  r41_accuracy        Figure 1 (Section 4.1). Test accuracy at matched gradient cost. (a) MLP snapshot variants
+                      minus PPI at 200/350/500 snapshot updates (masks 100-119). (b) Logistic regression, SVRG minus
+                      SGD with a decaying step and minus averaged SGD + PC at 5/10/20/50 passes (masks 140-159).
+  r42_precision       Figure 2 (Section 4.2). Median functional error of logistic PPI at 5% visibility
+                      (masks 160-179), with interquartile bands and the 0.1 / 0.03 SE targets.
+  r43_label_fraction  Figure 3 (Section 4.3). Median passes until the error stays below 0.1 / 0.03 SE through
+                      pass 50, by label visibility (masks 180-199).
+  r44_recall          Figure 4 (Section 4.4). SVRG minus Adam after 20 passes in test accuracy and mean recall on
+                      digits 0-4, by label visibility (masks 180-199).
 
 All panels use severe class-dependent MNAR. Differences are paired over 20 masks with 95% t intervals.
 Run `python run.py paper_figures`.
@@ -32,6 +33,8 @@ FRAC_LABELS = ("1%", "5%", "10%", "20%")
 INK, AXIS, MUTED = "#1d3142", "#3d5466", "#5f7282"
 GRID, RULE = "#dbe3ea", "#c9d3dc"
 BLUE, PURPLE, SLATE, GREEN, ORANGE, GREY = "#1f6aad", "#7a49a5", "#5f7083", "#0b7d61", "#c8561d", "#6f8194"
+PRECISION_STYLE = {"svrg": ("SVRG", ORANGE, "o", "-"), "sgd_avg_pc": ("ASGD+PC", GREEN, "^", "--"),
+                   "sgd_decay": ("SGD", GREY, "s", ":")}
 
 
 def _minus(text: str) -> str:
@@ -148,9 +151,9 @@ def _directions(ax, left, right):
     ax.text(1, 1.03, right + " →", ha="right", **kw)
 
 
-def _legend(ax, handles, y=1.12, ncol=None):
+def _legend(ax, handles, y=1.12, ncol=None, columnspacing=1.8):
     ax.legend(handles=handles, loc="lower center", bbox_to_anchor=(.5, y), ncol=ncol or len(handles),
-              handletextpad=.3, columnspacing=1.8, borderaxespad=0, labelspacing=.25)
+              handletextpad=.3, columnspacing=columnspacing, borderaxespad=0, labelspacing=.25)
 
 
 def _marker(color, marker, label, size=6):
@@ -166,29 +169,30 @@ def r41_accuracy():
     mlp, lg = mlp_paired(), logistic_paired()
     # Both panels name things the same way: the title is the student model, each legend entry is
     # "method - baseline", the direction hints are identical and both y axes are the gradient cost.
-    fig, axes = plt.subplots(1, 2, figsize=(5.5, 2.55), gridspec_kw={"wspace": .58})
+    fig, axes = plt.subplots(1, 2, figsize=(5.5, 1.95), gridspec_kw={"wspace": .58})
     xlim, xticks = (-5.45, 3.75), range(-5, 4)
 
     ax = axes[0]
     style = {"snapshot_standard": (0, BLUE, "o", 5.5), "snapshot_light": (1, PURPLE, "D", 5)}
     rows = [((200, 350, 500).index(r.group), *style[r.series][:1], r["mean"], r.lo, r.hi, *style[r.series][1:])
             for _, r in mlp.iterrows()]
-    _forest(ax, rows, (200, 350, 500), (-.2, .2), xlim, xticks)
+    _forest(ax, rows, (200, 350, 500), (-.21, .21), xlim, xticks)
     ax.set_ylabel("Gradient cost (snapshot updates)")
-    ax.set_title("(a)  MLP", pad=44)
+    ax.set_title("(a)  MLP", pad=29)
     _directions(ax, "baseline higher", "method higher")
-    _legend(ax, [_marker(BLUE, "o", "Standard snapshot \u2212 PPI"),
-                 _marker(PURPLE, "D", "Light snapshot \u2212 PPI", 5)], y=1.1, ncol=1)
+    _legend(ax, [_marker(BLUE, "o", "Standard \u2212 PPI"), _marker(PURPLE, "D", "Light \u2212 PPI", 5)],
+            y=1.115, ncol=2, columnspacing=1.2)
 
     ax = axes[1]
     style = {"sgd_decay": (0, SLATE, "s", 5.5), "sgd_avg_pc": (1, GREEN, "^", 6)}
     rows = [((5, 10, 20, 50).index(r.group), *style[r.series][:1], r["mean"], r.lo, r.hi, *style[r.series][1:])
             for _, r in lg.iterrows()]
-    _forest(ax, rows, (5, 10, 20, 50), (-.2, .2), xlim, xticks)
+    _forest(ax, rows, (5, 10, 20, 50), (-.21, .21), xlim, xticks)
     ax.set_ylabel("Gradient cost (effective passes)")
-    ax.set_title("(b)  Logistic regression", pad=44)
+    ax.set_title("(b)  Logistic regression", pad=29)
     _directions(ax, "baseline higher", "method higher")
-    _legend(ax, [_marker(SLATE, "s", "SVRG \u2212 SGD"), _marker(GREEN, "^", "SVRG \u2212 ASGD+PC")], y=1.1, ncol=1)
+    _legend(ax, [_marker(SLATE, "s", "SVRG \u2212 SGD"), _marker(GREEN, "^", "SVRG \u2212 ASGD+PC")],
+            y=1.115, ncol=2, columnspacing=1.2)
 
     for ax in axes:
         ax.set_xlabel("Difference in test accuracy (pp)")
@@ -201,15 +205,10 @@ def r41_accuracy():
 def r42_precision():
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
-    curves, targets = precision_curves(), passes_to_target()
-    fig = plt.figure(figsize=(5.5, 3.0))
-    gs = fig.add_gridspec(2, 3, height_ratios=(1, .34), width_ratios=(1.3, 1, 1), hspace=.62, wspace=.42)
-    style = {"svrg": ("SVRG", ORANGE, "o", "-"), "sgd_avg_pc": ("ASGD+PC", GREEN, "^", "--"),
-             "sgd_decay": ("SGD", GREY, "s", ":")}
-
-    ax = fig.add_subplot(gs[0, 0])
+    curves = precision_curves()
+    fig, ax = plt.subplots(figsize=(5.5, 2.3))
     for method in ("sgd_decay", "sgd_avg_pc", "svrg"):
-        label, color, marker, ls = style[method]
+        label, color, marker, ls = PRECISION_STYLE[method]
         g = curves[curves.method == method]
         ax.fill_between(g.passes, g.q25, g.q75, color=color, alpha=.18, lw=0)
         ax.plot(g.passes, g["median"], ls=ls, marker=marker, color=color, lw=1.5, ms=3.6, mec="white", mew=.5)
@@ -217,22 +216,30 @@ def r42_precision():
         ax.axhline(value, color=INK, ls=":", lw=1)
         ax.text(50, value * dy, text, ha="right", va=va, fontsize=8, weight="bold", color=INK)
     ax.set(yscale="log", xlim=(0, 51), ylim=(7e-8, 3e1), xlabel="Effective passes",
-           ylabel="Functional error (SE)", yticks=[1e-7, 1e-5, 1e-3, 1e-1, 1e1], xticks=range(0, 51, 10))
+           ylabel="Median functional error (SE)", yticks=[1e-7, 1e-5, 1e-3, 1e-1, 1e1], xticks=range(0, 51, 10))
     ax.minorticks_off()
     ax.tick_params(axis="y", length=0)
     ax.grid(axis="x", visible=False)
-    ax.set_title("(a)  Median error at 5% labels", pad=6)
+    _legend(ax, [Line2D([], [], ls=s[3], marker=s[2], color=s[1], lw=1.5, ms=4, label=s[0])
+                 for s in (PRECISION_STYLE[m] for m in ("svrg", "sgd_avg_pc", "sgd_decay"))], y=1.04)
+    _save(fig, "r42_precision", curves.reset_index(drop=True))
+    plt.close(fig)
 
-    target_axes = []
-    for col, thr, title in ((1, .1, "(b)  0.1 SE target"), (2, .03, "(c)  0.03 SE target")):
+
+def r43_label_fraction():
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    targets = passes_to_target()
+    fig = plt.figure(figsize=(5.5, 2.45))
+    gs = fig.add_gridspec(1, 2, wspace=.32)
+    x = np.arange(len(FRACTIONS))
+    for col, thr, title in ((0, .1, "(a)  0.1 SE target"), (1, .03, "(b)  0.03 SE target")):
         ax = fig.add_subplot(gs[0, col])
-        target_axes.append(ax)
         t = targets[targets.threshold == thr]
-        x = np.arange(len(FRACTIONS))
         med = {s: t[t.solver == s].set_index("fraction").reindex(FRACTIONS).median_stay.to_numpy()
                for s in ("svrg", "sgd_avg_pc")}
         for s in ("sgd_avg_pc", "svrg"):
-            label, color, marker, ls = style[s]
+            label, color, marker, ls = PRECISION_STYLE[s]
             ok = np.isfinite(med[s])
             ax.plot(x[ok], med[s][ok], ls=ls, marker=marker, color=color, lw=1.5, ms=5, mec="white", mew=.6)
         for i in x:
@@ -242,7 +249,7 @@ def r42_precision():
                 above = not other or v >= other[0]
                 ax.annotate(f"{v:.0f}", (i, v), xytext=(0, 6 if above else -6), textcoords="offset points",
                             ha="center", va="bottom" if above else "top", fontsize=9, weight="bold",
-                            color=style[s][1])
+                            color=PRECISION_STYLE[s][1])
         missing = [i for i in x if not np.isfinite(med["sgd_avg_pc"][i])]
         if missing:
             lo, hi, yb = min(missing) - .1, max(missing) + .1, 9.3
@@ -257,43 +264,13 @@ def r42_precision():
         ax.set_title(title, pad=6)
 
     fig.legend(handles=[Line2D([], [], ls=s[3], marker=s[2], color=s[1], lw=1.5, ms=4, label=s[0])
-                        for s in (style["svrg"], style["sgd_avg_pc"], style["sgd_decay"])],
-               loc="lower center", bbox_to_anchor=(.53, .955), ncol=3, columnspacing=3, handlelength=2.4)
-
-    # Table of masks meeting each target by pass 50: the 0.1 SE columns, then the 0.03 SE columns.
-    tab = fig.add_subplot(gs[1, :])
-    tab.axis("off")
-    top = tab.get_position().y1 + .015
-    fig.add_artist(Line2D([.0, 1.0], [top, top], transform=fig.transFigure, color=RULE, lw=.8))
-    rows_y = (top - .05, top - .115, top - .18)
-    fig.text(.0, (rows_y[1] + rows_y[2]) / 2 + .022, "Masks meeting target", fontsize=8.2, weight="bold",
-             va="center", color=INK)
-    fig.text(.0, (rows_y[1] + rows_y[2]) / 2 - .03, "by pass 50", fontsize=7.8, va="center", color=AXIS)
-    label_x = .29
-    fig.text(label_x, rows_y[0], "Visible labels", fontsize=7.8, weight="bold", va="center", color=AXIS)
-    for s, y in (("svrg", rows_y[1]), ("sgd_avg_pc", rows_y[2])):
-        label, color, marker, _ = style[s]
-        fig.add_artist(Line2D([label_x + .008], [y], transform=fig.transFigure, ls="", marker=marker,
-                              color=color, ms=4.2))
-        fig.text(label_x + .03, y, label, fontsize=7.8, va="center", color=INK)
-    fig.add_artist(Line2D([label_x - .01, 1.0], [rows_y[1] - .033] * 2, transform=fig.transFigure,
-                          color=RULE, lw=.6))
-    fig.add_artist(Line2D([.745] * 2, [rows_y[2] - .035, rows_y[0] + .035], transform=fig.transFigure,
-                          color=RULE, lw=.6))
-    columns = {.1: (.47, .54, .605, .668), .03: (.795, .85, .911, .97)}
-    for thr, xs in columns.items():
-        t = targets[targets.threshold == thr]
-        for xf, f, flabel in zip(xs, FRACTIONS, FRAC_LABELS):
-            fig.text(xf, rows_y[0], flabel, ha="center", va="center", fontsize=7.8, weight="bold", color=AXIS)
-            for s, y in (("svrg", rows_y[1]), ("sgd_avg_pc", rows_y[2])):
-                r = t[(t.solver == s) & (t.fraction == f)].iloc[0]
-                fig.text(xf, y, f"{int(r.reached_stay)}/{int(r.eligible_masks)}", ha="center", va="center",
-                         fontsize=7.8, color=INK)
-    _save(fig, "r42_precision", _r42_data(curves, targets))
+                        for s in (PRECISION_STYLE["svrg"], PRECISION_STYLE["sgd_avg_pc"])],
+               loc="lower center", bbox_to_anchor=(.5, .99), ncol=2, columnspacing=3, handlelength=2.4)
+    _save(fig, "r43_label_fraction", targets.reset_index(drop=True))
     plt.close(fig)
 
 
-def r43_recall():
+def r44_recall():
     import matplotlib.pyplot as plt
     p = adam_paired()
     fig, ax = plt.subplots(figsize=(5.5, 2.07))
@@ -302,11 +279,11 @@ def r43_recall():
              *style[r.metric][1:]) for _, r in p.iterrows()]
     _forest(ax, rows, FRAC_LABELS, (-.2, .2), (-10, 12.4), range(-10, 13, 2))
     ax.set_ylabel("Visible labels")
-    ax.set_xlabel("Paired difference, SVRG − Adam (pp)")
+    ax.set_xlabel("Paired difference, SVRG \u2212 Adam (pp)")
     _directions(ax, "Adam higher", "SVRG higher")
-    _legend(ax, [_marker(BLUE, "o", "Test accuracy"), _marker(PURPLE, "D", "Mean recall on digits 0–4", 5)],
+    _legend(ax, [_marker(BLUE, "o", "Test accuracy"), _marker(PURPLE, "D", "Mean recall on digits 0\u20134", 5)],
             y=1.11)
-    _save(fig, "r43_recall", p.reset_index(drop=True))
+    _save(fig, "r44_recall", p.reset_index(drop=True))
     plt.close(fig)
 
 
@@ -315,23 +292,20 @@ def _r41_data(mlp=None, lg=None) -> pd.DataFrame:
                      ignore_index=True)
 
 
-def _r42_data(curves=None, targets=None) -> pd.DataFrame:
-    curves = precision_curves() if curves is None else curves
-    targets = passes_to_target() if targets is None else targets
-    return pd.concat([curves.assign(panel="a"), targets.assign(panel="b/c")], ignore_index=True)
-
-
 # Name -> function that recomputes the plotted numbers; report_checks compares these with figures/data/.
-FIGURES = {"r41_accuracy": _r41_data, "r42_precision": _r42_data,
-           "r43_recall": lambda: adam_paired().reset_index(drop=True)}
+FIGURES = {"r41_accuracy": _r41_data, "r42_precision": lambda: precision_curves().reset_index(drop=True),
+           "r43_label_fraction": lambda: passes_to_target().reset_index(drop=True),
+           "r44_recall": lambda: adam_paired().reset_index(drop=True)}
 
 
 def run(jobs: int | None = None):
     _configure()
     r41_accuracy()
     r42_precision()
-    r43_recall()
-    print(f"Wrote the three report figures (PDF, PNG and plotted data) to {OUT.relative_to(C.ROOT)}/", flush=True)
+    r43_label_fraction()
+    r44_recall()
+    print(f"Wrote the {len(FIGURES)} report figures (PDF, PNG and plotted data) to {OUT.relative_to(C.ROOT)}/",
+          flush=True)
 
 
 if __name__ == "__main__":

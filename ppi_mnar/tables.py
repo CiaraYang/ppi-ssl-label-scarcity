@@ -280,7 +280,7 @@ def run():
              "study, summarised in [label_fraction/README.md](label_fraction/README.md)).\n"]
     lines.append("\nThe precision-budget confirmation and current accuracy comparisons come first. "
                  "Earlier precision/coverage studies and secondary MLP ablations are retained as supplementary evidence. "
-                 "The three report figures and their plotted data are described in [figures/README.md](../figures/README.md).\n")
+                 "The four report figures and their plotted data are described in [figures/README.md](../figures/README.md).\n")
     for part in (precision_budget_tables, mlp_tables, pc_tables, noise_tables, convex_accuracy_tables,
                  noise_table, delayed_tables, convex_precision_tables):
         lines += part(R)

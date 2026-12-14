@@ -10,13 +10,14 @@ All solvers optimise the same weighted logistic PPI objective, and every compari
 
 ## Main results
 
-The three report figures are in [figures/](figures/README.md), each with the exact numbers it plots.
+The four report figures are in [figures/](figures/README.md), each with the exact numbers it plots.
 
 | Figure | Question | Result |
 |---|---|---|
 | [1. Accuracy](figures/r41_accuracy.pdf) | Does a snapshot improve test accuracy at matched cost? | On the MLP, both snapshot variants trailed PPI (by 3.57 and 2.83 pp after 200 snapshot updates, by 0.05 and 0.55 pp after 500). For logistic PPI, SVRG's mean lead over SGD with a decaying step was 0.23 to 1.86 pp, but its lead over averaged SGD with a precomputed correction (ASGD+PC) was between −0.39 and +0.11 pp. |
-| [2. Precision](figures/r42_precision.pdf) | How many passes does each solver need to reach a target error, and how does this change with the label fraction? | ASGD+PC was cheaper at loose targets, but its median error at 5% labels levelled off near 0.05 to 0.07 estimated SE. SVRG kept improving and was the only solver that sustained 0.03 SE on 20/20 masks at every label fraction (1%, 5%, 10%, 20%). ASGD+PC managed this on 16, 2, 4 and 0 masks. |
-| [3. Recall](figures/r43_recall.pdf) | Does the extra precision give better predictions? | Not in accuracy. Adam ended far from the PPI solution yet had higher test accuracy than SVRG at 1% to 10% labels (5.50 pp at 1%), while SVRG had higher mean recall on the under-labelled digits 0–4 at every fraction (8.67 pp at 1%, 1.06 pp at 20%). |
+| [2. Precision](figures/r42_precision.pdf) | At 5% labels, how many passes does each solver need to reach a target error? | ASGD+PC was cheaper at loose targets (median 3 versus 7 passes at 0.3 SE, 7 versus 10 at 0.1 SE), but its median error levelled off near 0.05 to 0.07 estimated SE. SVRG kept improving and sustained 0.03 SE on 20/20 masks, with a median of 15 passes. |
+| [3. Label fraction](figures/r43_label_fraction.pdf) | How does the cost of precision change with the label fraction? | At 0.1 SE, ASGD+PC was cheaper at 1% and 5% labels and SVRG at 10% and 20%. SVRG was the only solver that sustained 0.03 SE on 20/20 masks at every label fraction (1%, 5%, 10%, 20%). ASGD+PC managed this on 16, 2, 4 and 0 masks. |
+| [4. Recall](figures/r44_recall.pdf) | Does the extra precision give better predictions? | Not in accuracy. Adam ended far from the PPI solution yet had higher test accuracy than SVRG at 1% to 10% labels (5.50 pp at 1%), while SVRG had higher mean recall on the under-labelled digits 0–4 at every fraction (8.67 pp at 1%, 1.06 pp at 20%). |
 
 Differences are paired over 20 label masks, with 95% t intervals and no multiplicity correction. The full tables, including secondary settings and ablations that are not in the report, are in [results/summary.md](results/summary.md).
 
@@ -48,11 +49,11 @@ pip install -r requirements.txt
 python run.py report
 ```
 
-`report` checks the saved results, redraws the three figures into `figures/`, rebuilds `results/summary.md`, and then confirms that each figure's plotted data matches what `results/` gives. It takes a few seconds. Other read-only stages:
+`report` checks the saved results, redraws the four figures into `figures/`, rebuilds `results/summary.md`, and then confirms that each figure's plotted data matches what `results/` gives. It takes a few seconds. Other read-only stages:
 
 | Command | Does |
 |---|---|
-| `python run.py paper_figures` | Redraw the three report figures only |
+| `python run.py paper_figures` | Redraw the four report figures only |
 | `python run.py tables` | Rebuild `results/summary.md` only |
 | `python run.py check` | Run the checks without writing anything |
 | `python -m pytest tests` | Unit tests for the label-fraction pipeline |
@@ -85,7 +86,7 @@ The logistic studies read μ from `results/convex/settings.json`, and `precision
 | `convex_noise.py` | Adam noise experiment |
 | `mlp_delayed.py`, `diagnostics.py` | Secondary MLP checks (tables only) |
 | `runs.py` | Unified result table (`results/all_runs.csv`) and paired comparisons |
-| `paper_figures.py` | The three report figures |
+| `paper_figures.py` | The four report figures |
 | `tables.py`, `report_style.py` | Numerical summary and shared method names |
 | `report_checks.py` | Read-only checks of results and figure data |
 
