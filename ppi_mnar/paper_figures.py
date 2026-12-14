@@ -148,9 +148,9 @@ def _directions(ax, left, right):
     ax.text(1, 1.03, right + " →", ha="right", **kw)
 
 
-def _legend(ax, handles, y=1.12):
-    ax.legend(handles=handles, loc="lower center", bbox_to_anchor=(.5, y), ncol=len(handles),
-              handletextpad=.3, columnspacing=1.8, borderaxespad=0)
+def _legend(ax, handles, y=1.12, ncol=None):
+    ax.legend(handles=handles, loc="lower center", bbox_to_anchor=(.5, y), ncol=ncol or len(handles),
+              handletextpad=.3, columnspacing=1.8, borderaxespad=0, labelspacing=.25)
 
 
 def _marker(color, marker, label, size=6):
@@ -164,7 +164,9 @@ def r41_accuracy():
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
     mlp, lg = mlp_paired(), logistic_paired()
-    fig, axes = plt.subplots(1, 2, figsize=(5.5, 2.32), gridspec_kw={"wspace": .58})
+    # Both panels name things the same way: the title is the student model, each legend entry is
+    # "method - baseline", the direction hints are identical and both y axes are the gradient cost.
+    fig, axes = plt.subplots(1, 2, figsize=(5.5, 2.55), gridspec_kw={"wspace": .58})
     xlim, xticks = (-5.45, 3.75), range(-5, 4)
 
     ax = axes[0]
@@ -172,20 +174,21 @@ def r41_accuracy():
     rows = [((200, 350, 500).index(r.group), *style[r.series][:1], r["mean"], r.lo, r.hi, *style[r.series][1:])
             for _, r in mlp.iterrows()]
     _forest(ax, rows, (200, 350, 500), (-.2, .2), xlim, xticks)
-    ax.set_ylabel("Snapshot updates")
-    ax.set_title("(a)  MLP · snapshot − plain PPI", pad=31)
-    _directions(ax, "plain PPI higher", "snapshot higher")
-    _legend(ax, [_marker(BLUE, "o", "Standard"), _marker(PURPLE, "D", "Light", 5)], y=1.11)
+    ax.set_ylabel("Gradient cost (snapshot updates)")
+    ax.set_title("(a)  MLP", pad=44)
+    _directions(ax, "baseline higher", "method higher")
+    _legend(ax, [_marker(BLUE, "o", "Standard snapshot \u2212 plain PPI"),
+                 _marker(PURPLE, "D", "Light snapshot \u2212 plain PPI", 5)], y=1.1, ncol=1)
 
     ax = axes[1]
     style = {"sgd_decay": (0, SLATE, "s", 5.5), "sgd_avg_pc": (1, GREEN, "^", 6)}
     rows = [((5, 10, 20, 50).index(r.group), *style[r.series][:1], r["mean"], r.lo, r.hi, *style[r.series][1:])
             for _, r in lg.iterrows()]
     _forest(ax, rows, (5, 10, 20, 50), (-.2, .2), xlim, xticks)
-    ax.set_ylabel("Effective passes")
-    ax.set_title("(b)  Logistic PPI · SVRG − baseline", pad=31)
-    _directions(ax, "baseline higher", "SVRG higher")
-    _legend(ax, [_marker(SLATE, "s", "vs SGD"), _marker(GREEN, "^", "vs ASGD+PC")], y=1.11)
+    ax.set_ylabel("Gradient cost (effective passes)")
+    ax.set_title("(b)  Logistic regression", pad=44)
+    _directions(ax, "baseline higher", "method higher")
+    _legend(ax, [_marker(SLATE, "s", "SVRG \u2212 SGD"), _marker(GREEN, "^", "SVRG \u2212 ASGD+PC")], y=1.1, ncol=1)
 
     for ax in axes:
         ax.set_xlabel("Difference in test accuracy (pp)")
