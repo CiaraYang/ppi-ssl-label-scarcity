@@ -1,9 +1,10 @@
 """MNIST PPI report and experiment entry point.
 
 Default (no training):
-    python run.py report     # check results, rebuild figures/captions/tables, verify outputs
-    python run.py check      # read-only checks of results and generated report assets
-    python run.py tables     # rebuild the full numerical appendix only
+    python run.py report          # check results, rebuild the report figures and tables, verify outputs
+    python run.py paper_figures   # rebuild the three report figures only (figures/)
+    python run.py tables          # rebuild the numerical summary only (results/summary.md)
+    python run.py check           # read-only checks of results and generated figures
 
 Experiment stages are explicit. See README.md for data dependencies and tuning rules.
 'all' reproduces every study and can take substantial time.
@@ -39,21 +40,25 @@ EXPERIMENTS = {
 
 
 def report():
-    from ppi_mnar import figures, report_checks
+    from ppi_mnar import paper_figures, report_checks, runs, tables
     report_checks.check_results()
-    figures.run()
+    runs.build()  # refresh results/all_runs.csv
+    paper_figures.run()
+    tables.run()
     report_checks.check_artifacts()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("stage", nargs="?", default="report", choices=("report", "figures", "tables", "check", *EXPERIMENTS, "all"))
+    parser.add_argument("stage", nargs="?", default="report", choices=("report", "paper_figures", "tables", "check", *EXPERIMENTS, "all"))
     parser.add_argument("--jobs", type=int, default=8)
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
-    if args.stage in ("report", "figures"):
+    if args.stage == "report":
         report()
+    elif args.stage == "paper_figures":
+        importlib.import_module("ppi_mnar.paper_figures").run()
     elif args.stage == "check":
         importlib.import_module("ppi_mnar.report_checks").run()
     elif args.stage == "tables":

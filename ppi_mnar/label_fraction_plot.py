@@ -62,14 +62,18 @@ LAMS = (1.0, 0.5)
 MAX_PASSES = 50
 
 
-def _save(fig, name):
+def _save(fig, name, out=OUT):
+    out.mkdir(parents=True, exist_ok=True)
     for ext in ("pdf", "png"):
-        fig.savefig(OUT / f"{name}.{ext}", dpi=300)
-    print(f"Saved {OUT / (name + '.png')}")
+        fig.savefig(out / f"{name}.{ext}", dpi=300)
+    print(f"Saved {out / (name + '.png')}")
 
 
-def passes_vs_fraction():
-    """Grouped bars: median passes until the error stays below a threshold."""
+def passes_vs_fraction(out=OUT, name="passes_vs_fraction", highlight=None, title=None, note=""):
+    """Grouped bars: median passes until the error stays below a threshold.
+
+    highlight: a fraction whose bar group gets a light background (the main 5% setting).
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -98,7 +102,10 @@ def passes_vs_fraction():
                         top += f"\n({hit}/{n})"
                     ax.text(xi, h + 1, top, ha="center", va="bottom", fontsize=8.5,
                             color="#222222" if ok else "#666666", linespacing=.95)
-            ax.set(xticks=x, xticklabels=FRAC_LABEL, ylim=(0, 68))
+            if highlight is not None:
+                hx = list(FRACTIONS).index(highlight)
+                ax.axvspan(hx - .5, hx + .5, color="#EEF1F6", zorder=0, lw=0)
+            ax.set(xticks=x, xticklabels=FRAC_LABEL, ylim=(0, 68), xlim=(-.5, len(FRACTIONS) - .5))
             ax.grid(axis="x", visible=False)
             if i == 0:
                 ax.set_title(f"Error below {thr:g} SE", fontsize=11, weight="bold")
@@ -112,12 +119,12 @@ def passes_vs_fraction():
     handles.append(mpatches.Patch(facecolor="white", edgecolor="#777777", hatch="///"))
     labels.append("Median mask not below threshold within 50 passes")
     fig.legend(handles, labels, loc="lower center", ncol=3)
-    fig.suptitle("Passes needed to reach a fixed precision of the PPI solution (lower is better)",
+    fig.suptitle(title or "Passes needed to reach a fixed precision of the PPI solution (lower is better)",
                  fontsize=13, weight="bold")
-    fig.text(.5, .925, "Severe MNAR, 20 masks per bar. (k/20): masks that stayed below the threshold within 50 passes, "
+    fig.text(.5, .925, note + "Severe MNAR, 20 masks per bar. (k/20): masks that stayed below the threshold within 50 passes, "
              "shown when fewer than 20.", ha="center", fontsize=8.5, color="#555555")
     fig.tight_layout(rect=(0, .05, 1, .92))
-    _save(fig, "passes_vs_fraction")
+    _save(fig, name, out)
     plt.close(fig)
 
 

@@ -10,3 +10,5 @@ __pycache__/
 .venv/
 .DS_Store
 output/
+paper/
+.pytest_cache/
