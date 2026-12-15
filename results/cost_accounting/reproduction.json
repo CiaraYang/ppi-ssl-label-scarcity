@@ -1,0 +1,6 @@
+{
+  "matched_rows": 2200,
+  "max_abs_diff_max_err_over_se": 1.7763568394002505e-15,
+  "max_abs_diff_accuracy_pct": 7.105427357601002e-15,
+  "max_abs_diff_low_group_recall_pct": 1.4210854715202004e-14
+}

@@ -33,6 +33,7 @@ EXPERIMENTS = {
     "precision_confirm": ("precision_budget", "confirm", 6),
     "label_fraction": ("label_fraction", "run", 4),
     "label_fraction_plot": ("label_fraction_plot", "run", None),
+    "cost_accounting": ("cost_accounting", "run", 6),
     "noise": ("diagnostics", "run", None),
     "delayed_tune": ("mlp_delayed", "delayed_tune", None),
     "delayed_study": ("mlp_delayed", "delayed_study", None),
