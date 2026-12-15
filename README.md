@@ -90,4 +90,4 @@ The logistic studies read μ from `results/convex/settings.json`, and `precision
 | `tables.py`, `report_style.py` | Numerical summary and shared method names |
 | `report_checks.py` | Read-only checks of results and figure data |
 
-Older exploratory MLP results are under [results/archive](results/archive/retired_mlp_arms/README.md). 
+Older exploratory MLP results are under [results/archive](results/archive/retired_mlp_arms/README.md)
