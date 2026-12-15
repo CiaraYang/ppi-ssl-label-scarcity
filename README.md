@@ -1,4 +1,4 @@
-# When does variance reduction pay off for prediction-powered inference?
+# When does variance reduction pay off in prediction-powered training?
 
 Code and results for our CS 680 project report (Yixuan Gu, Yinuo Yang, University of Waterloo).
 
